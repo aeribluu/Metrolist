@@ -57,6 +57,7 @@ import com.metrolist.desktop.ui.layouts.panePreview
 import com.metrolist.desktop.ui.layouts.paneViewport
 import com.metrolist.desktop.utils.SkiaCacheCleaner
 import com.metrolist.desktop.utils.saveImage
+import com.metrolist.desktop.window.trackVisiblePlayback
 import com.metrolist.shared.api.lyrics.LyricsUtils
 import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.close_fullscreen_player
@@ -388,7 +389,7 @@ internal fun DesktopLyricsContent(
     }
     val lyricsProvidedByFmt = stringResource(Res.string.lyrics_provided_by)
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    Box(modifier = Modifier.fillMaxSize().trackVisiblePlayback(isVisible && lyrics.isNotEmpty())) {
         LyricsView(
             noLyricsText = stringResource(Res.string.no_lyrics_for_this_track),
             translationProgress = if (isMatchingTrack) LyricsState.translationProgress else LyricsTranslationProgress(),

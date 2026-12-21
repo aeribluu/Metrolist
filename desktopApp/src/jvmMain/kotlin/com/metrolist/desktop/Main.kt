@@ -170,6 +170,7 @@ import com.metrolist.desktop.utils.prepareDesktopRelaunch
 import com.metrolist.desktop.window.DesktopContentVisibility
 import com.metrolist.desktop.window.DesktopWindow
 import com.metrolist.desktop.window.DesktopWindowScope
+import com.metrolist.desktop.window.DisplayWakeLockEffect
 import com.metrolist.desktop.window.IconResources
 import com.metrolist.desktop.window.LinuxWindowFrame
 import com.metrolist.desktop.window.WindowFrame
@@ -336,6 +337,7 @@ fun DesktopWindowScope.App(
         desktopScrollConfig(),
         LocalSmoothWheelStep provides desktopSmoothWheelStep(),
     ) {
+        DisplayWakeLockEffect()
         AppContent(navigator, onMaximized, toggleWindowFullscreen, checkDarkMode, isLinux)
     }
 }

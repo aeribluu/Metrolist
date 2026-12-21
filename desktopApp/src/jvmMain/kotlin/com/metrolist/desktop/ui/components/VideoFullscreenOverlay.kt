@@ -85,6 +85,7 @@ import com.metrolist.desktop.state.playback.ListenTogetherState
 import com.metrolist.desktop.state.playback.LyricsState
 import com.metrolist.desktop.state.playback.PlayerState
 import com.metrolist.desktop.utils.WaylandScale
+import com.metrolist.desktop.window.trackVisiblePlayback
 import com.metrolist.shared.api.lyrics.LyricsUtils
 import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.close_video_fullscreen
@@ -1092,7 +1093,7 @@ private fun VideoFullscreenDisplay(
                 },
     ) {
         VideoRenderer(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().trackVisiblePlayback(PlayerState.isVideoActive),
             contentScale = ContentScale.Fit,
             onViewportSizeChanged = { width, height -> videoViewport = IntSize(width, height) },
         )

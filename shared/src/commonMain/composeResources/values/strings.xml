@@ -3246,6 +3246,7 @@
     <string name="replace_system_previous_with_like_desc">Put Like in the main Android media controls. Previous moves to extra actions and may be hidden on some devices.</string>
     <!-- Translators: Option or section label for keep screen on when player is expanded in the settings. -->
     <string name="keep_screen_on">Keep screen on</string>
+    <string name="keep_screen_on_during_lyrics_and_video">Keep screen on during lyrics and video playback</string>
     <string name="keep_screen_on_both">%1$s + %2$s</string>
     <!-- Translators: Option or section label for beta tag in the settings. -->
     <string name="beta_tag">[BETA]</string>

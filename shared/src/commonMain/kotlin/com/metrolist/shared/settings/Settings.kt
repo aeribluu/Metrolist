@@ -131,6 +131,7 @@ import com.metrolist.shared.constants.IosCustomFontRevisionKey
 import com.metrolist.shared.constants.IosOnboardingCompleteKey
 import com.metrolist.shared.constants.KeepDownloadedPlaylistsJsonKey
 import com.metrolist.shared.constants.KeepPausedOnSongChangeKey
+import com.metrolist.shared.constants.KeepScreenOnDuringLyricsAndVideoKey
 import com.metrolist.shared.constants.KnownUploadIdsJsonKey
 import com.metrolist.shared.constants.LastFmArtistCacheJsonKey
 import com.metrolist.shared.constants.LastFmPhotoCacheJsonKey
@@ -564,6 +565,7 @@ class Settings(
     var seekDurationSeconds by preference(SeekDurationSecondsKey, 10)
     var podcastSeekOnSkip by preference(PodcastSeekOnSkipKey, false)
     var pauseOnMute by preference(PauseOnMuteKey, false)
+    var keepScreenOnDuringLyricsAndVideo by preference(KeepScreenOnDuringLyricsAndVideoKey, false)
     var replaceSystemPreviousWithLike by preference(ReplaceSystemPreviousWithLikeKey, false)
     var resumeOnBluetoothConnect by preference(ResumeOnBluetoothConnectKey, false)
     var stopMusicOnTaskClear by preference(true)

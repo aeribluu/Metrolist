@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import com.metrolist.desktop.state.app.UiState
 import com.metrolist.desktop.state.playback.PlayerState
+import com.metrolist.desktop.window.trackVisiblePlayback
 import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.close
 import com.metrolist.shared.generated.resources.fullscreen
@@ -144,7 +145,7 @@ private fun VideoPreview(modifier: Modifier = Modifier) {
         contentAlignment = Alignment.Center,
     ) {
         VideoRenderer(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().trackVisiblePlayback(PlayerState.isVideoActive),
             contentScale = ContentScale.Crop,
             onViewportSizeChanged = PlayerState::setVideoCropTargetSize,
         )

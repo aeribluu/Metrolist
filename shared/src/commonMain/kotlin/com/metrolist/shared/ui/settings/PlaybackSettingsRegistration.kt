@@ -83,6 +83,13 @@ internal fun SettingsUiRegistryBuilder.registerPlaybackSettings(host: SharedSett
         }
 
         group("audio", stringResource(Res.string.general)) {
+            if (host.supportsDisplayWakeLock) {
+                switch(
+                    id = "keepScreenOnDuringLyricsAndVideo",
+                    title = stringResource(Res.string.keep_screen_on_during_lyrics_and_video),
+                    checked = settings.keepScreenOnDuringLyricsAndVideo,
+                ) { settings.keepScreenOnDuringLyricsAndVideo = it }
+            }
             choice(
                 id = "audioQuality",
                 title = stringResource(Res.string.audio_quality),

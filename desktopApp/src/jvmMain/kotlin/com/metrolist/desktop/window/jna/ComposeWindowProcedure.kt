@@ -61,6 +61,7 @@ import com.sun.jna.platform.win32.WinUser.WM_SIZE
 import com.sun.jna.platform.win32.WinUser.WS_CAPTION
 import com.sun.jna.platform.win32.WinUser.WS_SYSMENU
 import com.sun.jna.ptr.IntByReference
+import kotlinx.coroutines.flow.MutableSharedFlow
 import org.jetbrains.skiko.GraphicsApi
 import org.jetbrains.skiko.SkiaLayer
 import org.jetbrains.skiko.currentSystemTheme
@@ -68,12 +69,15 @@ import java.awt.EventQueue
 import java.awt.Frame
 import java.awt.Window
 
+internal val windowsDisplayChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
 internal class ComposeWindowProcedure(
     private val window: Window,
     private val hitTest: (x: Float, y: Float) -> Int,
     private val onWindowInsetUpdate: (WindowInsets) -> Unit,
 ) : WindowProcedure {
     private companion object {
+        const val WM_DISPLAYCHANGE = 0x007E
         const val WM_NCDESTROY = 0x0082
         const val WM_COMMAND = 0x0111
         const val THBN_CLICKED = 0x1800L
@@ -321,6 +325,7 @@ internal class ComposeWindowProcedure(
             }
 
             else -> {
+                if (uMsg == WM_DISPLAYCHANGE) windowsDisplayChanges.tryEmit(Unit)
                 if (uMsg == WM_ACTIVATE) {
                     isWindowActive = wParam.toInt() != WA_INACTIVE
                 }

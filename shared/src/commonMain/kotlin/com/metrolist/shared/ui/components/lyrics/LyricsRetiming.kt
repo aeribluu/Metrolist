@@ -641,7 +641,12 @@ internal class LyricsSyncEngine(
                 val maxRawIdx = rawActiveIndices[rawActiveIndices.size - 1]
                 for (i in currentActiveIndices.indices) {
                     val curIdx = currentActiveIndices[i]
-                    if (!rawActiveIndices.contains(curIdx) && maxRawIdx >= curIdx + 2) {
+                    // Keep a group stable during look-ahead, but release a finished vocal once the next one is playing.
+                    val passedLine =
+                        maxRawIdx > curIdx &&
+                            currentTimeMs >= items[curIdx].endTimeMs &&
+                            currentTimeMs >= items[maxRawIdx].startTimeMs
+                    if (!rawActiveIndices.contains(curIdx) && (maxRawIdx >= curIdx + 2 || passedLine)) {
                         isNonEmptySubsetOfCurrent = false
                         break
                     }

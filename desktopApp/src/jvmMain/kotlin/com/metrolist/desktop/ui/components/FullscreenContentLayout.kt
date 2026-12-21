@@ -33,6 +33,7 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -40,7 +41,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
@@ -50,6 +50,11 @@ import com.metrolist.desktop.state.app.AppState
 import com.metrolist.desktop.state.app.UiState
 import com.metrolist.desktop.state.playback.LyricsState
 import com.metrolist.desktop.state.playback.PlayerState
+import com.metrolist.desktop.ui.layouts.PaneResizeState
+import com.metrolist.desktop.ui.layouts.ResizeHandleWidth
+import com.metrolist.desktop.ui.layouts.paneMinimum
+import com.metrolist.desktop.ui.layouts.panePreview
+import com.metrolist.desktop.ui.layouts.paneViewport
 import com.metrolist.desktop.utils.SkiaCacheCleaner
 import com.metrolist.desktop.utils.saveImage
 import com.metrolist.shared.api.lyrics.LyricsUtils
@@ -79,6 +84,17 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import org.jetbrains.compose.resources.stringResource
 
+internal const val STACKED_LYRICS_TEXT_MULTIPLIER = 1.2f
+
+internal fun wideLyricsTextMultiplier(scale: Float): Float = 1.45f * scale.coerceAtLeast(0.8f)
+
+internal fun expandedLyricsWidth(space: Dp): Dp {
+    val ratio = Settings.shared::desktopExpandedLyricsRatio
+    val preferred = ratio.get().takeIf { it in 0f..1f } ?: Settings.shared.defaultValue(ratio)
+    val minimum = paneMinimum(space)
+    return (space * preferred).coerceIn(minimum, space - minimum)
+}
+
 @Composable
 fun FullscreenContentLayout(
     currentTrack: SongItem?,
@@ -88,9 +104,12 @@ fun FullscreenContentLayout(
     closeExpandedPlayer: () -> Unit,
     iconTint: Color,
     closeButtonContainerColor: Color,
+    lyricsPreview: ((Dp) -> Dp)? = null,
 ) {
+    var folded by remember(isWide) { mutableStateOf(false) }
+    if (folded && UiState.showLyricsDrawer) SideEffect { folded = false }
     val lyricsFraction by animateFloatAsState(
-        targetValue = if (UiState.showLyricsDrawer) 1f else 0f,
+        targetValue = if (UiState.showLyricsDrawer || folded) 1f else 0f,
         animationSpec = tween(450, easing = CubicBezierEasing(0.2f, 0.0f, 0.0f, 1.0f)),
         label = "lyricsFraction",
     )
@@ -99,8 +118,15 @@ fun FullscreenContentLayout(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.Center,
     ) {
-        val playerWidth = if (isWide) maxWidth / (1f + lyricsFraction) else maxWidth
-        val scale = fullscreenPlayerScale(playerWidth, availableHeight)
+        val resize = remember { PaneResizeState() }
+        val ratio = Settings.shared::desktopExpandedLyricsRatio
+        val splitWidth = (maxWidth - ResizeHandleWidth).coerceAtLeast(1.dp)
+        val minimum = paneMinimum(splitWidth)
+        val preferred = expandedLyricsWidth(splitWidth)
+        val base = if (folded && !UiState.showLyricsDrawer) 0.dp else preferred
+        val lyricsWidth = lyricsPreview?.invoke(splitWidth) ?: resize.width(base, splitWidth)
+        val playerWidth = if (isWide) maxWidth - (lyricsWidth + ResizeHandleWidth) * lyricsFraction else maxWidth
+        val scale = fullscreenPlayerScale(playerWidth.coerceAtLeast(minimum), availableHeight)
         Box(
             modifier =
                 Modifier
@@ -111,7 +137,13 @@ fun FullscreenContentLayout(
                     modifier = Modifier.fillMaxSize(),
                 ) {
                     Box(
-                        modifier = Modifier.weight(1f).fillMaxHeight().padding(end = 40.dp * scale * lyricsFraction),
+                        modifier =
+                            Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .panePreview(resize.dragging, resize.closingStart, end = resize)
+                                .paneViewport(minimum)
+                                .padding(end = 40.dp * scale * lyricsFraction),
                         contentAlignment = Alignment.Center,
                     ) {
                         PlayerCoreContent(
@@ -123,12 +155,42 @@ fun FullscreenContentLayout(
                     }
 
                     if (lyricsFraction > 0.001f) {
+                        if (lyricsPreview != null) {
+                            Spacer(Modifier.width(lyricsWidth + ResizeHandleWidth))
+                            return@Row
+                        }
+                        resize.Handle(
+                            width = base,
+                            space = splitWidth,
+                            preferred = preferred,
+                            onReset = { ratio.set(Settings.shared.defaultValue(ratio)) },
+                        ) { width ->
+                            when (width) {
+                                splitWidth -> {
+                                    UiState.showLyricsDrawer = true
+                                    UiState.openLyricsOnly()
+                                }
+
+                                0.dp -> {
+                                    folded = true
+                                    UiState.showLyricsDrawer = false
+                                }
+
+                                else -> {
+                                    ratio.set(width / splitWidth)
+                                    UiState.showLyricsDrawer = true
+                                }
+                            }
+                        }
+                        if (lyricsWidth == 0.dp) return@Row
+                        val lyricsScale = fullscreenPlayerScale(lyricsWidth.coerceAtLeast(minimum), availableHeight)
                         Box(
                             modifier =
                                 Modifier
-                                    .weight(lyricsFraction)
+                                    .width(lyricsWidth * lyricsFraction)
                                     .fillMaxHeight()
-                                    .clipToBounds()
+                                    .panePreview(resize.dragging, resize.closingEnd, start = resize)
+                                    .paneViewport(minimum)
                                     .graphicsLayer {
                                         alpha = (lyricsFraction * 1.5f).coerceIn(0f, 1f)
                                         translationX = (1f - lyricsFraction) * 120.dp.toPx()
@@ -139,10 +201,14 @@ fun FullscreenContentLayout(
                                 modifier =
                                     Modifier
                                         .fillMaxHeight()
-                                        .padding(top = 78.dp * scale, bottom = 62.dp * scale, start = 50.dp * scale, end = 50.dp * scale)
-                                        .width(700.dp * scale),
+                                        .padding(
+                                            top = 78.dp * lyricsScale,
+                                            bottom = 62.dp * lyricsScale,
+                                            start = 50.dp * lyricsScale,
+                                            end = 50.dp * lyricsScale,
+                                        ).width(700.dp * lyricsScale),
                             ) {
-                                LyricsSection(textSizeMultiplier = 1.45f * scale.coerceAtLeast(0.8f))
+                                LyricsSection(textSizeMultiplier = wideLyricsTextMultiplier(lyricsScale))
                             }
                         }
                     }
@@ -216,7 +282,7 @@ fun FullscreenContentLayout(
 }
 
 @Composable
-private fun LyricsSection(textSizeMultiplier: Float = 1.2f) {
+private fun LyricsSection(textSizeMultiplier: Float = STACKED_LYRICS_TEXT_MULTIPLIER) {
     val colorScheme = MaterialTheme.colorScheme
     val isSolid = Settings.shared.playerBackgroundStyle == PlayerBackgroundStyle.SOLID
     val lightLiquid =
@@ -239,6 +305,7 @@ private fun LyricsSection(textSizeMultiplier: Float = 1.2f) {
                 textSizeMultiplier = textSizeMultiplier,
                 isVisible = UiState.showLyricsDrawer && !UiState.videoFullscreenObscuresPlayer,
             )
+            ExpandLyricsButton(lyricsTextColor, Modifier.align(Alignment.TopEnd))
         }
         AnimatedVisibility(
             visible = LyricsState.showLyricsOffsetEditor,
@@ -264,7 +331,9 @@ internal fun DesktopLyricsContent(
     textColor: Color,
     textSizeMultiplier: Float = 1.0f,
     isVisible: Boolean = true,
+    lyricsOnly: Boolean = false,
 ) {
+    if (UiState.lyricsOnly != lyricsOnly) return
     val currentSongId = PlayerState.currentTrack?.id
     val isMatchingTrack = currentSongId != null && currentSongId == LyricsState.currentLyricsSongId
     val lyricsRaw = if (isMatchingTrack) LyricsState.currentLyrics ?: "" else ""

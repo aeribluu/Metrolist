@@ -75,6 +75,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -119,6 +120,7 @@ import com.metrolist.desktop.ui.components.DesktopPlayerVisibility
 import com.metrolist.desktop.ui.components.FloatingSearchOverlay
 import com.metrolist.desktop.ui.components.FullscreenPlayerView
 import com.metrolist.desktop.ui.components.LocalCaptionBarInsets
+import com.metrolist.desktop.ui.components.LyricsOnlyView
 import com.metrolist.desktop.ui.components.MiniplayerWindow
 import com.metrolist.desktop.ui.components.ShortcutsOverlay
 import com.metrolist.desktop.ui.components.TokenLoginDialog
@@ -127,6 +129,8 @@ import com.metrolist.desktop.ui.components.VideoFullscreenOverlay
 import com.metrolist.desktop.ui.layouts.ExpressLayout
 import com.metrolist.desktop.ui.layouts.FocusedLayout
 import com.metrolist.desktop.ui.layouts.LayoutUtils
+import com.metrolist.desktop.ui.layouts.PaneResizeState
+import com.metrolist.desktop.ui.layouts.panePreview
 import com.metrolist.desktop.ui.screens.DesktopOnboarding
 import com.metrolist.desktop.ui.screens.LastFmArtistBrowser
 import com.metrolist.desktop.ui.screens.LastFmArtistBrowserHost
@@ -347,14 +351,16 @@ private fun DesktopWindowScope.AppContent(
     MetrolistTheme {
         val colorScheme = MaterialTheme.colorScheme
         ThemeWindowBackground(colorScheme.background)
-        val isExpandedPlayerVisible = PlayerState.currentTrack != null && PlayerState.isExpanded
-        val playerVisibility = remember { MutableTransitionState(isExpandedPlayerVisible) }
+        val lyricsOnly = UiState.lyricsOnly
+        val lyricsRestore = remember { PaneResizeState() }
+        val isExpandedPlayerVisible = lyricsOnly || (PlayerState.currentTrack != null && PlayerState.isExpanded)
+        val playerVisibility = remember(lyricsOnly) { MutableTransitionState(isExpandedPlayerVisible) }
         playerVisibility.targetState = isExpandedPlayerVisible
         val playerObscuresContent = isExpandedPlayerVisible && playerVisibility.currentState && playerVisibility.isIdle
         var settingsFullyVisible by remember { mutableStateOf(false) }
-        val settingsObscuresContent = UiState.showSettings && settingsFullyVisible
+        val playerCovered = UiState.showSettings && settingsFullyVisible
         checkDarkMode(
-            if (isExpandedPlayerVisible && !UiState.showSettings && !UiState.isRefreshingApp) {
+            if (isExpandedPlayerVisible && !lyricsOnly && !UiState.showSettings && !UiState.isRefreshingApp) {
                 Settings.shared.playerBackgroundStyle != PlayerBackgroundStyle.SOLID || !colorScheme.surfaceContainer.isLight()
             } else {
                 !colorScheme.background.isLight()
@@ -415,8 +421,8 @@ private fun DesktopWindowScope.AppContent(
                 searchWasOpen = false
             }
         }
-        LaunchedEffect(isExpandedPlayerVisible) {
-            if (!isExpandedPlayerVisible && !UiState.showFloatingSearch) rootFocusRequester.requestFocus()
+        LaunchedEffect(isExpandedPlayerVisible, lyricsOnly) {
+            if ((!isExpandedPlayerVisible || lyricsOnly) && !UiState.showFloatingSearch) rootFocusRequester.requestFocus()
         }
         // macOS rounds the window frame itself when it draws the title bar, so clipping the content
         // there only exposes the stock light layer in the corner.
@@ -640,7 +646,7 @@ private fun DesktopWindowScope.AppContent(
                 onForward = { navigator.goForward() },
                 modifier = Modifier.fillMaxSize(),
                 isPlaybackBackgroundFocused = {
-                    isRootFocused || (isExpandedPlayerVisible && isPlayerBackgroundFocused)
+                    lyricsOnly || isRootFocused || (isExpandedPlayerVisible && isPlayerBackgroundFocused)
                 },
                 onRefresh = { LayoutUtils.refreshCurrentPage(navigator.state.currentRoute) },
                 toggleWindowFullscreen = toggleWindowFullscreen,
@@ -657,6 +663,7 @@ private fun DesktopWindowScope.AppContent(
                             detectTapGestures { rootFocusRequester.requestFocus() }
                         },
                 )
+                val restorePreview = Modifier.panePreview(lyricsRestore.dragging, lyricsRestore.closingStart)
                 Box(
                     modifier =
                         Modifier
@@ -665,7 +672,13 @@ private fun DesktopWindowScope.AppContent(
                             .background(colorScheme.background),
                 ) {
                     Box(
-                        modifier = Modifier.fillMaxSize(),
+                        // Retain navigation and scroll state without laying out or drawing the page behind the lyrics.
+                        modifier =
+                            if (lyricsOnly && (PlayerState.isExpanded || !lyricsRestore.resizing)) {
+                                Modifier.layout { _, constraints -> layout(constraints.maxWidth, constraints.maxHeight) {} }
+                            } else {
+                                restorePreview.fillMaxSize()
+                            },
                     ) {
                         Box(
                             modifier =
@@ -677,7 +690,7 @@ private fun DesktopWindowScope.AppContent(
                                         RoundedCornerShape(windowCornerRadius),
                                     ),
                         ) {
-                            DesktopContentVisibility(obscured = playerObscuresContent || settingsObscuresContent) {
+                            DesktopContentVisibility(obscured = playerObscuresContent || playerCovered) {
                                 key(UiState.appRefreshKey) {
                                     when (Settings.shared.appLayout) {
                                         AppLayout.COMFORTABLE,
@@ -693,20 +706,27 @@ private fun DesktopWindowScope.AppContent(
                         }
                     }
                 }
-                DesktopContentVisibility(obscured = settingsObscuresContent) {
+                DesktopContentVisibility(obscured = playerCovered) {
                     DesktopPlayerVisibility(visible = isExpandedPlayerVisible, visibleState = playerVisibility) {
-                        FullscreenPlayerView(
-                            seedColor = UiState.seedColor,
-                            toggleFullscreen = { toggleWindowFullscreen() },
-                            onBackgroundFocusChanged = { isPlayerBackgroundFocused = it },
-                            onFocus = {
-                                requestFocus()
-                            },
-                        )
+                        if (!lyricsOnly || (lyricsRestore.resizing && PlayerState.isExpanded)) {
+                            FullscreenPlayerView(
+                                seedColor = UiState.seedColor,
+                                toggleFullscreen = { toggleWindowFullscreen() },
+                                modifier = restorePreview,
+                                lyricsPreview = if (lyricsOnly) { space -> lyricsRestore.width(space, space) } else null,
+                                onBackgroundFocusChanged = { isPlayerBackgroundFocused = it },
+                                onFocus = {
+                                    requestFocus()
+                                },
+                            )
+                        }
+                        if (lyricsOnly) LyricsOnlyView(toggleWindowFullscreen, lyricsRestore)
                     }
                 }
             }
-            VideoFullscreenOverlay(colorScheme, toggleWindowFullscreen)
+            DesktopContentVisibility(obscured = playerCovered) {
+                if (!lyricsOnly) VideoFullscreenOverlay(colorScheme, toggleWindowFullscreen)
+            }
             if (UiState.isRefreshingApp) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),

@@ -250,6 +250,7 @@ import com.metrolist.shared.ui.components.isLightPlayerAppTheme
 import com.metrolist.shared.ui.components.lyrics.LocalCompactPlayerLyrics
 import com.metrolist.shared.ui.components.lyrics.LyricsContrastScrim
 import com.metrolist.shared.ui.components.lyrics.LyricsOffsetEditor
+import com.metrolist.shared.ui.components.lyrics.LyricsOnlyLayout
 import com.metrolist.shared.ui.components.nextArtworkUrl
 import com.metrolist.shared.ui.components.playbackMarquee
 import com.metrolist.shared.ui.components.playerAccentContainerColor
@@ -1937,7 +1938,30 @@ fun PlayerScreen(
                                 },
                     ) {
                         val sharedTransitionScope = this
-                        if (isFullscreen) {
+                        val tabletLyricsOnly =
+                            !isTv && supportsLandscapeLyricsExpansion && minOf(screenWidth, maxHeight) >= 600.dp &&
+                                uiState.isLyricsVisible && uiState.isLyricsExpanded
+                        if (tabletLyricsOnly) {
+                            LyricsOnlyLayout(
+                                insets = WindowInsets.safeDrawing,
+                                onClose = { viewModel.setLyricsExpanded(false) },
+                            ) { color, scale ->
+                                LyricsViewWithPosition(
+                                    viewModel = viewModel,
+                                    lyrics = uiState.lyrics,
+                                    songwriters = uiState.lyricsSongwriters,
+                                    agents = uiState.lyricsAgents,
+                                    provider = uiState.lyricsProvider,
+                                    timingOffsetMs = uiState.lyricsOffsetMs,
+                                    onSeek = viewModel::seekToPosition,
+                                    isLoading = uiState.isLyricsLoading,
+                                    textColor = color,
+                                    isCasting = castState.isConnected,
+                                    isBuffering = castState.isBuffering,
+                                    textSizeMultiplier = scale,
+                                )
+                            }
+                        } else if (isFullscreen) {
                             FullscreenPlayerContent(
                                 canControlPlayback = !isListenTogetherGuest,
                                 backHandlerEnabled = isPlayerBackHandlerEnabled,

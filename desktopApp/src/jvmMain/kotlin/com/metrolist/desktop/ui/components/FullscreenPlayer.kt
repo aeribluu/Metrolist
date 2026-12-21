@@ -81,6 +81,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.metrolist.desktop.state.app.UiState
@@ -123,9 +124,40 @@ import org.jetbrains.compose.resources.stringResource
 import kotlin.time.Duration.Companion.milliseconds
 
 @Composable
+internal fun expandedPlayerInsets(): WindowInsets =
+    when {
+        PlayerState.isFullscreen || UiState.isNativeFullscreen -> WindowInsets(0)
+        OsUtil.isWindows -> LocalCaptionBarInsets.current.only(WindowInsetsSides.Top)
+        !Settings.shared.enableSystemWindowFrame -> WindowInsets(top = 32.dp)
+        else -> WindowInsets(0)
+    }
+
+@Composable
+internal fun expandedQueueWidth(): Dp =
+    when (AdaptiveWidthBreakpoint.of(currentWindowAdaptiveInfoV2().windowSizeClass.minWidthDp.dp)) {
+        AdaptiveWidthBreakpoint.COMPACT -> 320.dp
+        AdaptiveWidthBreakpoint.MEDIUM -> 360.dp
+        else -> 420.dp
+    }
+
+internal fun canShowQueueWithLyrics(
+    width: Dp,
+    queueWidth: Dp,
+): Boolean = width - queueWidth > 900.dp
+
+@Composable
+internal fun isWideExpandedPlayer(width: Dp): Boolean {
+    // The window's minimum width is above the breakpoint, so the window's shape decides the layout too.
+    val windowSize = LocalWindowInfo.current.containerSize
+    return width >= 760.dp && windowSize.width > windowSize.height
+}
+
+@Composable
 fun FullscreenPlayerView(
     seedColor: Color,
     toggleFullscreen: () -> Unit,
+    modifier: Modifier = Modifier,
+    lyricsPreview: ((Dp) -> Dp)? = null,
     onFocus: (() -> Unit)? = null,
     onBackgroundFocusChanged: (Boolean) -> Unit = {},
 ) {
@@ -158,17 +190,11 @@ fun FullscreenPlayerView(
                 Color.White.copy(alpha = 0.8f)
             }
         }
-    val captionInsets =
-        when {
-            PlayerState.isFullscreen || UiState.isNativeFullscreen -> WindowInsets(0)
-            OsUtil.isWindows -> LocalCaptionBarInsets.current.only(WindowInsetsSides.Top)
-            !Settings.shared.enableSystemWindowFrame -> WindowInsets(top = 32.dp)
-            else -> WindowInsets(0)
-        }
+    val captionInsets = expandedPlayerInsets()
 
     Box(
         modifier =
-            Modifier
+            modifier
                 .fillMaxSize()
                 .background(baseBackgroundColor)
                 .focusRequester(fullscreenFocusRequester)
@@ -208,17 +234,11 @@ fun FullscreenPlayerView(
             modifier = Modifier.fillMaxSize(),
         ) {
             val availableWidth = maxWidth
-            val windowSize = LocalWindowInfo.current.containerSize
-            val preferredWidth =
-                when (AdaptiveWidthBreakpoint.of(currentWindowAdaptiveInfoV2().windowSizeClass.minWidthDp.dp)) {
-                    AdaptiveWidthBreakpoint.COMPACT -> 320.dp
-                    AdaptiveWidthBreakpoint.MEDIUM -> 360.dp
-                    else -> 420.dp
-                }
+            val preferredWidth = expandedQueueWidth()
             val queueDrawerOpen = UiState.showPersistentPlayerDrawer
             SideEffect {
                 if (PlayerState.isExpanded) {
-                    UiState.playerPanels.canShowBoth = availableWidth - preferredWidth > 900.dp
+                    UiState.playerPanels.canShowBoth = canShowQueueWithLyrics(availableWidth, preferredWidth)
                 }
             }
             val dockQueue = availableWidth.widthBreakpoint >= AdaptiveWidthBreakpoint.EXPANDED
@@ -236,8 +256,7 @@ fun FullscreenPlayerView(
             BoxWithConstraints(
                 modifier = Modifier.fillMaxSize().padding(end = if (dockQueue) animatedQueueWidth.coerceAtLeast(0.dp) else 0.dp),
             ) {
-                // The window's minimum width is above the breakpoint, so the window's shape decides the layout too.
-                val isWide = maxWidth >= 760.dp && windowSize.width > windowSize.height
+                val isWide = isWideExpandedPlayer(maxWidth)
                 val artworkIconTint = if (fullscreenArtwork && !isWide) Color.White.copy(alpha = 0.8f) else iconTint
                 val controlsBackdrop = if (artworkIconTint.luminance() > 0.5f) Color.Black else Color.White
                 val artworkUrl = PlayerState.currentArtworkUrl
@@ -312,6 +331,7 @@ fun FullscreenPlayerView(
                                 isWide = isWide,
                                 toggleWindowFullscreen = toggleFullscreen,
                                 closeExpandedPlayer = ::closeExpandedPlayer,
+                                lyricsPreview = if (queueDrawerOpen) null else lyricsPreview,
                                 iconTint = artworkIconTint,
                                 closeButtonContainerColor =
                                     if (fullscreenArtwork && artworkUrl != null) {

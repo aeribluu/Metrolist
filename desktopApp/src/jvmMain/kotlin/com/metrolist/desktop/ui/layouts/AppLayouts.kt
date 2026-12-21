@@ -21,19 +21,14 @@ import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.rememberDraggableState
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -51,7 +46,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.VerticalDragHandle
 import androidx.compose.material3.WideNavigationRailDefaults
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteDefaults
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
@@ -61,17 +55,11 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.pointer.PointerIcon
-import androidx.compose.ui.input.pointer.pointerHoverIcon
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.metrolist.desktop.state.app.DesktopNavigation
 import com.metrolist.desktop.state.app.UiState
@@ -87,12 +75,11 @@ import com.metrolist.desktop.ui.components.DesktopPlayerVisibility
 import com.metrolist.desktop.ui.components.DesktopQueueContent
 import com.metrolist.desktop.ui.components.DeviceConnectModalSideSheet
 import com.metrolist.desktop.ui.components.DeviceConnectSideSheet
-import com.metrolist.desktop.ui.components.LyricsDrawer
-import com.metrolist.desktop.ui.components.PersistentPlayerDrawer
 import com.metrolist.desktop.ui.components.StandardBottomPlayer
 import com.metrolist.desktop.ui.components.TopBarWithPlayer
 import com.metrolist.desktop.ui.components.VideoMiniViewer
 import com.metrolist.desktop.ui.components.deviceConnectSideSheetWidth
+import com.metrolist.desktop.window.DesktopContentVisibility
 import com.metrolist.desktop.window.DesktopWindowScope
 import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.close
@@ -122,7 +109,6 @@ import com.metrolist.shared.ui.navigation.isNavigationBar
 import com.metrolist.shared.ui.navigation.navigationId
 import com.metrolist.shared.ui.navigation.screenForNavigationId
 import org.jetbrains.compose.resources.stringResource
-import java.awt.Cursor
 import kotlin.reflect.KMutableProperty0
 
 data class LayoutState(
@@ -141,6 +127,7 @@ private var selectedNavId by
         if (defaultOpenTabRoot(Settings.shared.desktopDefaultOpenTab()) == "LIBRARY") NavigationId.LIBRARY else NavigationId.HOME,
     )
 private var isSidebarExpanded by mutableStateOf(false)
+private var pageCollapsed by mutableStateOf(false)
 
 private fun currentSelectedNavIndex(
     visibleItems: List<NavItem>,
@@ -227,6 +214,7 @@ private fun DesktopNavigationScaffold(
         selectedKey = selectedNavId,
         onSelect = { id ->
             val destination = screenForNavigationId(id) ?: return@AdaptiveNavigationScaffold
+            pageCollapsed = false
             val reselectLibrary =
                 destination == Screen.Library && DesktopNavigation.navigator.state.topLevelRoute == Screen.Library
             selectedNavId = id
@@ -390,6 +378,7 @@ private fun DesktopWindowScope.AdaptiveDesktopLayout(
     val adaptiveLayout = currentAdaptiveLayout(AdaptiveFormFactor.DESKTOP, Settings.shared.forceBottomNavBar)
 
     LaunchedEffect(route) {
+        pageCollapsed = false
         routeNavigationId?.let { selectedNavId = it }
         if ((routeNavigationId != null) && (route != Screen.Search)) searchText = ""
     }
@@ -479,56 +468,42 @@ private fun DesktopWindowScope.AdaptiveDesktopLayout(
 }
 
 private val MainContentPadding = 8.dp
-private val ResizeHandleWidth = 12.dp
-private val MinimumPlayerPaneWidth = 280.dp
 
 private fun KMutableProperty0<Float>.preferredPaneWidth(): Dp {
     val width = get().dp
     return if (width.value.isFinite() && width >= MinimumPlayerPaneWidth) width else Settings.shared.defaultValue(this).dp
 }
 
-@Composable
-private fun PaneResizeHandle(
-    widthPreference: KMutableProperty0<Float>,
-    maxWidth: Dp,
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val resizeCursor = remember { PointerIcon(Cursor.getPredefinedCursor(Cursor.E_RESIZE_CURSOR)) }
-    val currentMaxWidth by rememberUpdatedState(maxWidth)
-    val currentWidthPreference by rememberUpdatedState(widthPreference)
-    val currentDensity by rememberUpdatedState(LocalDensity.current)
-    val dragState =
-        rememberDraggableState { deltaPx ->
-            val maxAllowedWidth = currentMaxWidth
-            val preference = currentWidthPreference
-            val width = preference.preferredPaneWidth().coerceAtMost(maxAllowedWidth)
-            val delta = with(currentDensity) { deltaPx.toDp() }
-            val resizedWidth = (width + delta).coerceIn(MinimumPlayerPaneWidth, maxAllowedWidth)
-            if (resizedWidth != width) preference.set(resizedWidth.value)
-        }
+// The queue can give its width to either neighbor when all three panes are open.
+private enum class FoldedPane { QUEUE_INTO_PAGE, QUEUE_INTO_LYRICS, LYRICS }
 
-    Box(
-        modifier =
-            Modifier
-                .fillMaxHeight()
-                .width(ResizeHandleWidth)
-                .pointerHoverIcon(resizeCursor)
-                .combinedClickable(
-                    interactionSource = interactionSource,
-                    indication = null,
-                    onDoubleClick = { widthPreference.set(Settings.shared.defaultValue(widthPreference)) },
-                    onClick = {},
-                ).draggable(
-                    orientation = Orientation.Horizontal,
-                    interactionSource = interactionSource,
-                    state = dragState,
-                    reverseDirection = LocalLayoutDirection.current == LayoutDirection.Ltr,
-                ),
-        contentAlignment = Alignment.Center,
+@Composable
+private fun PlayerPane(
+    visible: Boolean,
+    content: @Composable () -> Unit,
+) {
+    AnimatedVisibility(
+        visible = visible,
+        enter =
+            expandHorizontally(
+                expandFrom = Alignment.End,
+                animationSpec =
+                    spring(
+                        dampingRatio = Spring.DampingRatioNoBouncy,
+                        stiffness = Spring.StiffnessMediumLow,
+                    ),
+            ) + fadeIn(animationSpec = tween(200)),
+        exit =
+            shrinkHorizontally(
+                shrinkTowards = Alignment.End,
+                animationSpec =
+                    spring(
+                        dampingRatio = Spring.DampingRatioNoBouncy,
+                        stiffness = Spring.StiffnessMedium,
+                    ),
+            ) + fadeOut(animationSpec = tween(150)),
     ) {
-        VerticalDragHandle(
-            interactionSource = interactionSource,
-        )
+        Row(Modifier.fillMaxHeight()) { content() }
     }
 }
 
@@ -541,42 +516,81 @@ private fun ColumnScope.MainLayoutContent(
     onLibraryScrollStateChange: (LazyGridState) -> Unit,
 ) {
     BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxSize()) {
-        val overlayWidth = maxWidth
-        val availableSupportingWidth = overlayWidth - LayoutConstants.MinimumPrimaryPaneWidth - MainContentPadding * 2
-        val playerDrawersOverlayContent = availableSupportingWidth < MinimumPlayerPaneWidth + ResizeHandleWidth
-        val canShowBoth = availableSupportingWidth >= (MinimumPlayerPaneWidth + ResizeHandleWidth) * 2
+        val isQueueOpen = UiState.showPersistentPlayerDrawer && PlayerState.currentTrack != null
+        val isLyricsOpen = UiState.showLyricsDrawer && PlayerState.currentTrack != null
+        val collapsed = pageCollapsed && (isQueueOpen || isLyricsOpen)
+        val contentWidth = (maxWidth - MainContentPadding * 2).coerceAtLeast(0.dp)
+        val sheetMinimum = MinimumPlayerPaneWidth + ResizeHandleWidth
+        val available = contentWidth - if (collapsed) 0.dp else LayoutConstants.MinimumPrimaryPaneWidth
+        val canShowBoth = available >= sheetMinimum * 2
         val deviceConnectWidth = deviceConnectSideSheetWidth(maxWidth)
         val deviceConnectOverlaysContent = maxWidth - deviceConnectWidth < LayoutConstants.MinimumPrimaryPaneWidth
 
+        // Only a drawer closed with the divider leaves a handle at the edge.
+        val queueWidthPreference = Settings.shared::desktopQueuePaneWidth
+        val lyricsWidthPreference = Settings.shared::desktopLyricsPaneWidth
+        var folded by remember { mutableStateOf<FoldedPane?>(null) }
+        val queueFolded =
+            !isQueueOpen && (folded == FoldedPane.QUEUE_INTO_PAGE || folded == FoldedPane.QUEUE_INTO_LYRICS) &&
+                (!isLyricsOpen || canShowBoth)
+        val lyricsFolded = !isLyricsOpen && folded == FoldedPane.LYRICS && (!isQueueOpen || canShowBoth)
+        val hasQueue = isQueueOpen || queueFolded
+        val hasLyrics = isLyricsOpen || lyricsFolded
+        val split = hasQueue && hasLyrics
+        val queueIntoPage = queueFolded && isLyricsOpen && folded == FoldedPane.QUEUE_INTO_PAGE && !collapsed
+        val overlay = !split && contentWidth < LayoutConstants.MinimumPrimaryPaneWidth + sheetMinimum
+
         SideEffect {
+            if (!isQueueOpen && !isLyricsOpen) pageCollapsed = false
+            if ((!queueFolded && !lyricsFolded) || PlayerState.currentTrack == null) folded = null
             if (!PlayerState.isExpanded) {
                 UiState.playerPanels.canShowBoth = canShowBoth
             }
             UiState.isDeviceConnectPanelModal = deviceConnectOverlaysContent
         }
 
-        val isQueueOpen = UiState.showPersistentPlayerDrawer && PlayerState.currentTrack != null
-        val isLyricsOpen = UiState.showLyricsDrawer && PlayerState.currentTrack != null
-        val queueWidthPreference = Settings.shared::desktopQueuePaneWidth
-        val lyricsWidthPreference = Settings.shared::desktopLyricsPaneWidth
-        val preferredQueueWidth = queueWidthPreference.preferredPaneWidth()
-        val preferredLyricsWidth = lyricsWidthPreference.preferredPaneWidth()
-        val singlePaneWidth = (availableSupportingWidth - ResizeHandleWidth).coerceAtLeast(MinimumPlayerPaneWidth)
-        val combinedPaneWidth = (availableSupportingWidth - ResizeHandleWidth * 2).coerceAtLeast(MinimumPlayerPaneWidth * 2)
-        val splitPanes = isQueueOpen && isLyricsOpen
+        val space = (contentWidth - ResizeHandleWidth * (if (split) 2 else 1)).coerceAtLeast(1.dp)
+        val minimum = paneMinimum(space)
+        val queueResize = remember(minimum) { PaneResizeState(minimum) }
+        val lyricsResize = remember(minimum) { PaneResizeState(minimum) }
+        val preferredQueue = queueWidthPreference.preferredPaneWidth().coerceIn(minimum, space - minimum)
+        val preferredLyrics = lyricsWidthPreference.preferredPaneWidth().coerceIn(minimum, space - minimum)
 
-        // Give each pane half the available space, plus any space the other pane doesn't need.
-        val maxQueueWidth =
-            if (splitPanes) {
-                maxOf(combinedPaneWidth / 2, combinedPaneWidth - preferredLyricsWidth)
+        // Each divider moves only its two neighbors. The third pane keeps its width.
+        val pairSpace = if (collapsed) space else minOf(preferredQueue + preferredLyrics, space - minimum)
+        val normalLyrics =
+            if (split && !collapsed) {
+                minOf(preferredLyrics, maxOf(pairSpace / 2, pairSpace - preferredQueue))
             } else {
-                singlePaneWidth
+                preferredLyrics
             }
-        val maxLyricsWidth =
-            if (splitPanes) {
-                maxOf(combinedPaneWidth / 2, combinedPaneWidth - preferredQueueWidth)
-            } else {
-                singlePaneWidth
+        val lyricsBase =
+            when {
+                !isLyricsOpen -> 0.dp
+                !split -> if (collapsed) space else preferredLyrics
+                queueFolded && !queueIntoPage -> pairSpace
+                else -> normalLyrics
+            }
+        val queueSpace = space - lyricsBase
+        val queueBase =
+            when {
+                !isQueueOpen -> 0.dp
+                !split -> if (collapsed) space else preferredQueue
+                else -> pairSpace - lyricsBase
+            }
+        val lyricsSpace = if (split) pairSpace else space
+        val lyricsWidth = lyricsResize.width(lyricsBase, lyricsSpace)
+        val queueWidth = queueResize.width(queueBase, queueSpace) + if (split) lyricsBase - lyricsWidth else 0.dp
+        val pageHidden = (hasQueue || hasLyrics) && queueWidth + lyricsWidth >= space
+        val dragging = queueResize.dragging || lyricsResize.dragging
+        // When the queue folds between two panes, its two gutters form one draggable gap.
+        val sharedGap = split && queueFolded && queueWidth == 0.dp
+        val pageDivider =
+            when {
+                sharedGap && !queueIntoPage -> lyricsResize
+                hasQueue -> queueResize
+                hasLyrics -> lyricsResize
+                else -> null
             }
 
         Box(Modifier.fillMaxSize()) {
@@ -587,103 +601,110 @@ private fun ColumnScope.MainLayoutContent(
                         .background(colorScheme.surfaceContainer)
                         .padding(start = MainContentPadding, end = MainContentPadding, bottom = MainContentPadding),
             ) {
-                StandardContentSurface(
-                    route = route,
-                    layoutState = layoutState,
-                    colorScheme = colorScheme,
-                    libraryGridState = libraryGridState,
-                    onLibraryScrollStateChange = onLibraryScrollStateChange,
-                    modifier = Modifier.weight(1f).fillMaxHeight(),
-                )
+                DesktopContentVisibility(obscured = pageHidden) {
+                    StandardContentSurface(
+                        route = route,
+                        layoutState = layoutState,
+                        colorScheme = colorScheme,
+                        libraryGridState = libraryGridState,
+                        onLibraryScrollStateChange = onLibraryScrollStateChange,
+                        modifier =
+                            Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .panePreview(
+                                    dragging,
+                                    queueResize.closingStart || (!split && lyricsResize.closingStart),
+                                    end = pageDivider,
+                                    radius = PaneCornerRadius,
+                                ).paneViewport(minimum, if (overlay) contentWidth else 0.dp),
+                    )
+                }
 
-                if (!playerDrawersOverlayContent) {
-                    AnimatedVisibility(
-                        visible = isQueueOpen,
-                        enter =
-                            expandHorizontally(
-                                expandFrom = Alignment.End,
-                                animationSpec =
-                                    spring(
-                                        dampingRatio = Spring.DampingRatioNoBouncy,
-                                        stiffness = Spring.StiffnessMediumLow,
-                                    ),
-                            ) + fadeIn(animationSpec = tween(200)),
-                        exit =
-                            shrinkHorizontally(
-                                shrinkTowards = Alignment.End,
-                                animationSpec =
-                                    spring(
-                                        dampingRatio = Spring.DampingRatioNoBouncy,
-                                        stiffness = Spring.StiffnessMedium,
-                                    ),
-                            ) + fadeOut(animationSpec = tween(150)),
-                    ) {
-                        Row(modifier = Modifier.fillMaxHeight()) {
-                            PaneResizeHandle(
-                                widthPreference = queueWidthPreference,
-                                maxWidth = maxQueueWidth,
-                            )
-                            DesktopQueueContent(
-                                onDismiss = { UiState.showPersistentPlayerDrawer = false },
-                                colorScheme = colorScheme,
-                                modifier = Modifier.width(preferredQueueWidth.coerceAtMost(maxQueueWidth)).fillMaxHeight(),
-                            )
+                PlayerPane(hasQueue) {
+                    if (split && queueFolded && !queueIntoPage) {
+                        if (!sharedGap) Spacer(Modifier.width(ResizeHandleWidth))
+                    } else {
+                        queueResize.Handle(
+                            width = queueBase,
+                            space = queueSpace,
+                            preferred = preferredQueue.coerceAtMost((queueSpace - minimum).coerceAtLeast(queueSpace / 2)),
+                            onReset = { queueWidthPreference.set(Settings.shared.defaultValue(queueWidthPreference)) },
+                            foldedQueue = sharedGap,
+                        ) { width ->
+                            pageCollapsed = width == queueSpace
+                            if (width == 0.dp) folded = FoldedPane.QUEUE_INTO_PAGE
+                            UiState.showPersistentPlayerDrawer = width > 0.dp
+                            if (!pageCollapsed && width > 0.dp) queueWidthPreference.set(width.value)
                         }
                     }
+                    if (queueWidth > 0.dp || !hasQueue) {
+                        DesktopQueueContent(
+                            onDismiss = { UiState.showPersistentPlayerDrawer = false },
+                            colorScheme = colorScheme,
+                            modifier =
+                                Modifier
+                                    .width(
+                                        if (hasQueue) queueWidth else preferredQueue,
+                                    ).fillMaxHeight()
+                                    .panePreview(
+                                        dragging,
+                                        queueResize.closingEnd || (split && lyricsResize.closingStart),
+                                        start = queueResize,
+                                        end = if (split) lyricsResize else null,
+                                        radius = PaneCornerRadius,
+                                    ).paneViewport(minimum),
+                        )
+                    }
+                }
 
-                    AnimatedVisibility(
-                        visible = isLyricsOpen,
-                        enter =
-                            expandHorizontally(
-                                expandFrom = Alignment.End,
-                                animationSpec =
-                                    spring(
-                                        dampingRatio = Spring.DampingRatioNoBouncy,
-                                        stiffness = Spring.StiffnessMediumLow,
-                                    ),
-                            ) + fadeIn(animationSpec = tween(200)),
-                        exit =
-                            shrinkHorizontally(
-                                shrinkTowards = Alignment.End,
-                                animationSpec =
-                                    spring(
-                                        dampingRatio = Spring.DampingRatioNoBouncy,
-                                        stiffness = Spring.StiffnessMedium,
-                                    ),
-                            ) + fadeOut(animationSpec = tween(150)),
-                    ) {
-                        Row(modifier = Modifier.fillMaxHeight()) {
-                            PaneResizeHandle(
-                                widthPreference = lyricsWidthPreference,
-                                maxWidth = maxLyricsWidth,
-                            )
-                            DesktopLyricsContent(
-                                onClose = { UiState.showLyricsDrawer = false },
-                                colorScheme = colorScheme,
-                                modifier = Modifier.width(preferredLyricsWidth.coerceAtMost(maxLyricsWidth)).fillMaxHeight(),
-                                isVisible = !PlayerState.isExpanded && !UiState.videoFullscreenObscuresPlayer,
-                            )
+                PlayerPane(hasLyrics) {
+                    if (queueIntoPage) {
+                        if (!sharedGap) Spacer(Modifier.width(ResizeHandleWidth))
+                    } else {
+                        lyricsResize.Handle(
+                            width = lyricsBase,
+                            space = lyricsSpace,
+                            preferred = normalLyrics,
+                            onReset = { lyricsWidthPreference.set(Settings.shared.defaultValue(lyricsWidthPreference)) },
+                            foldedQueue = sharedGap,
+                        ) { width ->
+                            if (split) {
+                                if (width == lyricsSpace) folded = FoldedPane.QUEUE_INTO_LYRICS
+                                UiState.showPersistentPlayerDrawer = width < lyricsSpace
+                                if (!collapsed && width > 0.dp && width < lyricsSpace) {
+                                    queueWidthPreference.set((lyricsSpace - width).value)
+                                }
+                            } else {
+                                pageCollapsed = width == lyricsSpace
+                            }
+                            if (width == 0.dp) folded = FoldedPane.LYRICS
+                            UiState.showLyricsDrawer = width > 0.dp
+                            if (width > 0.dp && width < lyricsSpace) lyricsWidthPreference.set(width.value)
                         }
+                    }
+                    if (lyricsWidth > 0.dp || !hasLyrics) {
+                        DesktopLyricsContent(
+                            onClose = { UiState.showLyricsDrawer = false },
+                            colorScheme = colorScheme,
+                            modifier =
+                                Modifier
+                                    .width(
+                                        if (hasLyrics) lyricsWidth else preferredLyrics,
+                                    ).fillMaxHeight()
+                                    .panePreview(
+                                        dragging,
+                                        lyricsResize.closingEnd,
+                                        start = if (sharedGap && queueIntoPage) queueResize else lyricsResize,
+                                        radius = PaneCornerRadius,
+                                    ).paneViewport(minimum),
+                            isVisible = !PlayerState.isExpanded && !UiState.videoFullscreenObscuresPlayer,
+                        )
                     }
                 }
 
                 if (!deviceConnectOverlaysContent) {
                     DeviceConnectSideSheet(panelWidth = deviceConnectWidth)
-                }
-            }
-
-            if (playerDrawersOverlayContent) {
-                Row(Modifier.align(Alignment.CenterEnd).fillMaxHeight()) {
-                    PersistentPlayerDrawer(
-                        colorScheme = colorScheme,
-                        preferredWidth = preferredQueueWidth,
-                        availableWidth = overlayWidth,
-                    )
-                    LyricsDrawer(
-                        colorScheme = colorScheme,
-                        preferredWidth = preferredLyricsWidth,
-                        availableWidth = overlayWidth,
-                    )
                 }
             }
 
@@ -705,7 +726,7 @@ private fun StandardContentSurface(
 ) {
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(PaneCornerRadius),
         color = colorScheme.surface,
     ) {
         Box(modifier = Modifier.fillMaxSize()) {

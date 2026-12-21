@@ -942,6 +942,10 @@ object PlayerState {
             }
         }
     var isSubtitleActive by mutableStateOf(false)
+    private val shouldFetchLyrics: Boolean
+        get() =
+            UiState.lyricsOnly || UiState.showLyricsDrawer ||
+                (UiState.showVideoFullscreen && UiState.showVideoFullscreenLyrics) || isSubtitleActive
 
     private val video =
         DesktopVideoLifecycle(
@@ -2244,10 +2248,6 @@ object PlayerState {
                             if (LyricsState.currentLyricsSongId != song.id) {
                                 LyricsState.clearLyrics()
                             }
-                            val shouldFetchLyrics =
-                                UiState.showLyricsDrawer ||
-                                    (UiState.showVideoFullscreen && UiState.showVideoFullscreenLyrics) ||
-                                    isSubtitleActive
                             if (shouldFetchLyrics && LyricsState.currentLyricsSongId != song.id) {
                                 LyricsState.fetchLyrics(song)
                             }
@@ -3556,10 +3556,6 @@ object PlayerState {
                 val pendingTransitionId = player.beginPendingPlayback(playableTrack)
                 if (currentTrack?.id != playableTrack.id || history.currentSongId != playableTrack.id) {
                     LyricsState.clearLyrics()
-                    val shouldFetchLyrics =
-                        UiState.showLyricsDrawer ||
-                            (UiState.showVideoFullscreen && UiState.showVideoFullscreenLyrics) ||
-                            isSubtitleActive
                     if (shouldFetchLyrics) {
                         LyricsState.fetchLyrics(playableTrack)
                     }
@@ -3715,10 +3711,6 @@ object PlayerState {
                     if (pendingTransitionId != null) {
                         if (currentTrack?.id != playableTrack.id || history.currentSongId != playableTrack.id) {
                             LyricsState.clearLyrics()
-                            val shouldFetchLyrics =
-                                UiState.showLyricsDrawer ||
-                                    (UiState.showVideoFullscreen && UiState.showVideoFullscreenLyrics) ||
-                                    isSubtitleActive
                             if (shouldFetchLyrics) LyricsState.fetchLyrics(playableTrack)
                         }
                         updateCurrentTrack(playableTrack, startArtworkFetch = true)

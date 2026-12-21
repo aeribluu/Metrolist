@@ -2209,6 +2209,7 @@ internal fun LyricsViewWithPosition(
     isCasting: Boolean,
     isBuffering: Boolean = false,
     modifier: Modifier = Modifier,
+    textSizeMultiplier: Float = if (LocalCompactPlayerLyrics.current) 0.9f else 1f,
 ) {
     val uiState by viewModel.uiState.collectWhilePlayerActive(LocalPlayerPositionActive.current)
     val shareLyrics = LocalPlayerPlatform.current.lyricsShareAction(viewModel)
@@ -2217,7 +2218,7 @@ internal fun LyricsViewWithPosition(
 
     LyricsView(
         noLyricsText = stringResource(Res.string.lyrics_not_found),
-        textSizeMultiplier = if (LocalCompactPlayerLyrics.current) 0.9f else 1f,
+        textSizeMultiplier = textSizeMultiplier,
         translationProgress = uiState.lyricsTranslationProgress,
         autoScrollText = stringResource(Res.string.lyrics_auto_scroll_btn),
         onShareSelection = shareLyrics,

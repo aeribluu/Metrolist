@@ -18,6 +18,7 @@ val DiscordPendingAuthSessionKey = "discordPendingAuthSession"
 val DiscordAlbumTemplateKey = "discordAlbumTemplate"
 val DesktopQueuePaneWidthKey = "desktopQueuePaneWidth"
 val DesktopLyricsPaneWidthKey = "desktopLyricsPaneWidth"
+val DesktopExpandedLyricsRatioKey = "desktopExpandedLyricsRatio"
 val DesktopWindowPositionKey = "desktopWindowPosition"
 val DesktopWindowPlacementKey = "desktopWindowPlacement"
 

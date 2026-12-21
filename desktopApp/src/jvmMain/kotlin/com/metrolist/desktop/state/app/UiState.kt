@@ -9,6 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
+import com.metrolist.desktop.state.playback.LyricsState
 import com.metrolist.desktop.state.playback.PlayerState
 import com.metrolist.desktop.update.GitHubDesktopRelease
 import com.metrolist.desktop.utils.MatugenColors
@@ -74,6 +75,29 @@ object UiState {
         }
     var isSearchFocused by mutableStateOf(false)
     var isTextInputFocused by mutableStateOf(false)
+
+    private var fullscreenBeforeLyrics by mutableStateOf<Boolean?>(null)
+    private val windowFullscreen get() = PlayerState.isFullscreen || isNativeFullscreen
+    val lyricsOnly get() = fullscreenBeforeLyrics != null
+    val lyricsFullscreen get() = lyricsOnly && windowFullscreen
+
+    fun openLyricsOnly() {
+        val track = PlayerState.currentTrack ?: return
+        if (lyricsOnly) return
+        fullscreenBeforeLyrics = windowFullscreen
+        showDeviceConnectPanel = false
+        if (LyricsState.currentLyricsSongId != track.id || (LyricsState.currentLyrics == null && !LyricsState.isLyricsLoading)) {
+            LyricsState.fetchLyrics(track)
+        }
+    }
+
+    fun closeLyricsOnly(toggleWindowFullscreen: () -> Unit): Boolean {
+        val previous = fullscreenBeforeLyrics ?: return false
+        fullscreenBeforeLyrics = null
+        if (previous != windowFullscreen) toggleWindowFullscreen()
+        return true
+    }
+
     var showLyricsDrawer: Boolean
         get() = playerPanels.showLyrics
         set(value) {
@@ -90,6 +114,7 @@ object UiState {
         }
     var videoFullscreenObscuresPlayer by mutableStateOf(false)
     internal val videoFullscreenPanels = PlayerPanelState()
+    internal val activePlayerPanels get() = if (showVideoFullscreen) videoFullscreenPanels else playerPanels
     var showVideoFullscreenQueue: Boolean
         get() = videoFullscreenPanels.showQueue
         set(value) {

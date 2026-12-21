@@ -4336,6 +4336,8 @@
     <string name="search_ellipsis">Search…</string>
     <!-- Translators: Imperative action label for close fullscreen player in the desktop player. -->
     <string name="close_fullscreen_player">Close fullscreen player</string>
+    <string name="lyrics_only">Lyrics only</string>
+    <string name="exit_lyrics_only">Exit lyrics only</string>
     <!-- Translators: Label for exit expanded mode in the desktop player. -->
     <string name="exit_expanded_mode">Exit expanded mode</string>
     <!-- Translators: Empty-state message for no recommendations in the playback queue and desktop player. -->

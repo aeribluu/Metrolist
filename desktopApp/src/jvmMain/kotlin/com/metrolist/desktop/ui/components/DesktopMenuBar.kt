@@ -21,6 +21,9 @@ import androidx.compose.ui.window.FrameWindowScope
 import androidx.compose.ui.window.MenuBar
 import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.WindowState
+import com.metrolist.desktop.input.toggleExpandedPlayer
+import com.metrolist.desktop.input.toggleLyricsPanel
+import com.metrolist.desktop.input.toggleQueuePanel
 import com.metrolist.desktop.input.triggerSearchShortcut
 import com.metrolist.desktop.state.app.AppState
 import com.metrolist.desktop.state.app.UiState
@@ -31,7 +34,6 @@ import com.metrolist.desktop.state.content.LibraryState
 import com.metrolist.desktop.state.content.PlaylistAlbumState
 import com.metrolist.desktop.state.content.PodcastState
 import com.metrolist.desktop.state.playback.ListenTogetherState
-import com.metrolist.desktop.state.playback.LyricsState
 import com.metrolist.desktop.state.playback.PlayerState
 import com.metrolist.desktop.storage.DownloadManager
 import com.metrolist.desktop.storage.DownloadState
@@ -251,7 +253,7 @@ fun FrameWindowScope.DesktopMenuBar(
             Item(
                 text = stringResource(Res.string.search),
                 icon = menuIcon(searchPainter),
-                onClick = { triggerSearchShortcut() },
+                onClick = { triggerSearchShortcut(toggleWindowFullscreen) },
                 shortcut = KeyShortcut(Key.K, meta = true),
             )
             Item(
@@ -429,28 +431,28 @@ fun FrameWindowScope.DesktopMenuBar(
         Menu(stringResource(Res.string.menu_view)) {
             Item(
                 text =
-                    if (UiState.showLyricsDrawer) {
+                    if (!UiState.lyricsOnly && UiState.showLyricsDrawer) {
                         stringResource(Res.string.menu_hide_lyrics)
                     } else {
                         stringResource(Res.string.menu_show_lyrics)
                     },
                 icon = menuIcon(lyricsPainter),
-                onClick = { LyricsState.toggleLyricsDrawer() },
+                onClick = { toggleLyricsPanel(toggleWindowFullscreen) },
             )
             Item(
                 text =
-                    if (UiState.showPersistentPlayerDrawer) {
+                    if (!UiState.lyricsOnly && UiState.showPersistentPlayerDrawer) {
                         stringResource(Res.string.menu_hide_playing_next)
                     } else {
                         stringResource(Res.string.menu_show_playing_next)
                     },
                 icon = menuIcon(queuePainter),
-                onClick = UiState::togglePersistentPlayerDrawer,
+                onClick = { toggleQueuePanel(toggleWindowFullscreen) },
             )
             Item(
                 text = stringResource(Res.string.menu_fullscreen_player),
                 icon = menuIcon(fullscreenPainter),
-                onClick = { PlayerState.toggleExpandedMode() },
+                onClick = { toggleExpandedPlayer(toggleWindowFullscreen) },
             )
             Separator()
             Item(

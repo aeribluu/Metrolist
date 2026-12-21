@@ -73,6 +73,7 @@ import com.metrolist.shared.generated.resources.clear
 import com.metrolist.shared.generated.resources.close
 import com.metrolist.shared.generated.resources.keyboard_shortcuts
 import com.metrolist.shared.generated.resources.keyboard_shortcuts_sheet
+import com.metrolist.shared.generated.resources.lyrics_only
 import com.metrolist.shared.generated.resources.no_shortcuts_matching
 import com.metrolist.shared.generated.resources.or
 import com.metrolist.shared.generated.resources.press_x_or_esc_to_dismiss
@@ -448,6 +449,7 @@ private fun shortcutCategories(
                         listOf(listOf(modKey, "K"), listOf("/"), listOf(modKey, "F")),
                     ),
                     ShortcutItem(stringResource(Res.string.shortcut_toggle_lyrics), listOf(listOf("L"))),
+                    ShortcutItem(stringResource(Res.string.lyrics_only), listOf(listOf(shiftKey, "L"))),
                     ShortcutItem(stringResource(Res.string.shortcut_toggle_queue), listOf(listOf("Q"))),
                     ShortcutItem(stringResource(Res.string.shortcut_toggle_device_connect), listOf(listOf("D"))),
                     ShortcutItem(stringResource(Res.string.shortcut_open_settings), listOf(listOf(modKey, ","))),

@@ -399,7 +399,19 @@ fun FrameWindowScope.WindowsWindowFrame(
             ComposeWindowProcedure(
                 window = window,
                 hitTest = { x, y ->
-                    captionHitTest.hitTest(x, y, PlayerState.isExpanded, layoutHitTestOwner::overlayHitTest, layoutHitTestOwner::hitTest)
+                    if (UiState.lyricsFullscreen) {
+                        HTCLIENT
+                    } else {
+                        captionHitTest.hitTest(
+                            x,
+                            y,
+                            PlayerState.isExpanded && !UiState.lyricsOnly,
+                            layoutHitTestOwner::overlayHitTest,
+                        ) { px, py ->
+                            // The entire strip above the lyrics is available for native window dragging.
+                            !UiState.lyricsOnly && layoutHitTestOwner.hitTest(px, py)
+                        }
+                    }
                 },
                 onWindowInsetUpdate = { paddingInset.insets = it },
             )
@@ -594,7 +606,8 @@ fun FrameWindowScope.WindowsWindowFrame(
             {},
             ::windowsToggleFullscreen,
         )
-        if (PlayerState.isExpanded) {
+        if (UiState.lyricsFullscreen) return@Box
+        if (PlayerState.isExpanded && !UiState.lyricsOnly) {
             CaptionButton(
                 onClick = {
                     if (PlayerState.isFullscreen) {

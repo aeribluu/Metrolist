@@ -80,6 +80,7 @@ import com.metrolist.shared.constants.DelegatedSessionDataSyncIdKey
 import com.metrolist.shared.constants.DelegatedSessionIdKey
 import com.metrolist.shared.constants.DeletedPlaylistIdsJsonKey
 import com.metrolist.shared.constants.DensityScaleKey
+import com.metrolist.shared.constants.DesktopExpandedLyricsRatioKey
 import com.metrolist.shared.constants.DesktopLyricsPaneWidthKey
 import com.metrolist.shared.constants.DesktopQueuePaneWidthKey
 import com.metrolist.shared.constants.DesktopRenderBackendKey
@@ -1090,6 +1091,7 @@ class Settings(
     )
     var desktopQueuePaneWidth by preference(DesktopQueuePaneWidthKey, 360f)
     var desktopLyricsPaneWidth by preference(DesktopLyricsPaneWidthKey, 360f)
+    var desktopExpandedLyricsRatio by preference(DesktopExpandedLyricsRatioKey, 0.5f)
     var desktopWindowPosition by preference(DesktopWindowPositionKey, "")
     var desktopWindowPlacement by preference(DesktopWindowPlacementKey, "")
     var savedWidth by preference(1080)

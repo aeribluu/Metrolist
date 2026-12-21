@@ -197,6 +197,7 @@ internal fun DesktopLyricsContent(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
+                            ExpandLyricsButton(headerIconTint)
                             Box {
                                 IconButton(
                                     onClick = { showLyricsMenu = !showLyricsMenu },

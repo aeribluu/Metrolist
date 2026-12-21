@@ -55,7 +55,8 @@ import java.beans.PropertyChangeListener
 import javax.swing.text.JTextComponent
 import java.awt.event.KeyEvent as AwtKeyEvent
 
-internal fun triggerSearchShortcut() {
+internal fun triggerSearchShortcut(toggleWindowFullscreen: () -> Unit) {
+    UiState.closeLyricsOnly(toggleWindowFullscreen)
     if (Settings.shared.floatingSearch) {
         UiState.showFloatingSearch = !UiState.showFloatingSearch
     } else {
@@ -64,6 +65,30 @@ internal fun triggerSearchShortcut() {
         } else {
             UiState.showFloatingSearch = !UiState.showFloatingSearch
         }
+    }
+}
+
+internal fun toggleLyricsPanel(toggleWindowFullscreen: () -> Unit) {
+    if (UiState.closeLyricsOnly(toggleWindowFullscreen)) {
+        UiState.activePlayerPanels.showLyrics = true
+    } else {
+        LyricsState.toggleLyricsDrawer()
+    }
+}
+
+internal fun toggleQueuePanel(toggleWindowFullscreen: () -> Unit) {
+    if (UiState.closeLyricsOnly(toggleWindowFullscreen)) {
+        UiState.activePlayerPanels.showQueue = true
+    } else {
+        UiState.togglePersistentPlayerDrawer()
+    }
+}
+
+internal fun toggleExpandedPlayer(toggleWindowFullscreen: () -> Unit) {
+    if (UiState.closeLyricsOnly(toggleWindowFullscreen)) {
+        PlayerState.enterExpanded()
+    } else {
+        PlayerState.toggleExpandedMode()
     }
 }
 
@@ -475,12 +500,12 @@ internal fun handleShortcut(
     }
 
     if (primary && keyCodeMatches(keyCode, Key.K, AwtKeyEvent.VK_K)) {
-        triggerSearchShortcut()
+        triggerSearchShortcut(toggleWindowFullscreen)
         return true
     }
 
     if (primary && keyCodeMatches(keyCode, Key.F, AwtKeyEvent.VK_F)) {
-        triggerSearchShortcut()
+        triggerSearchShortcut(toggleWindowFullscreen)
         return true
     }
 
@@ -519,6 +544,11 @@ internal fun handleShortcut(
 
             UiState.showFloatingSearch -> {
                 UiState.showFloatingSearch = false
+                true
+            }
+
+            UiState.lyricsOnly -> {
+                UiState.closeLyricsOnly(toggleWindowFullscreen)
                 true
             }
 
@@ -575,6 +605,11 @@ internal fun handleShortcut(
 
     if (suppressUnmodified) return false
 
+    if (shift && !ctrl && !meta && !alt && keyCodeMatches(keyCode, Key.L, AwtKeyEvent.VK_L)) {
+        if (!UiState.closeLyricsOnly(toggleWindowFullscreen)) UiState.openLyricsOnly()
+        return true
+    }
+
     if (primary && !shift && !alt) {
         when {
             keyCodeMatches(keyCode, Key.DirectionRight, AwtKeyEvent.VK_RIGHT) -> {
@@ -611,12 +646,13 @@ internal fun handleShortcut(
 
     return when {
         !ctrl && !meta && !shift && keyCodeMatches(keyCode, Key.D, AwtKeyEvent.VK_D) -> {
+            UiState.closeLyricsOnly(toggleWindowFullscreen)
             UiState.toggleDeviceConnectPanel()
             true
         }
 
         keyCodeMatches(keyCode, Key.Slash, AwtKeyEvent.VK_SLASH) -> {
-            triggerSearchShortcut()
+            triggerSearchShortcut(toggleWindowFullscreen)
             true
         }
 
@@ -665,6 +701,7 @@ internal fun handleShortcut(
 
         keyCodeMatches(keyCode, Key.V, AwtKeyEvent.VK_V) -> {
             if (!Settings.shared.musicVideoPlaybackEnabled) return true
+            UiState.closeLyricsOnly(toggleWindowFullscreen)
             if (PlayerState.isVideoActive) {
                 PlayerState.closeVideoViewer()
             } else {
@@ -675,7 +712,7 @@ internal fun handleShortcut(
         }
 
         keyCodeMatches(keyCode, Key.T, AwtKeyEvent.VK_T) -> {
-            PlayerState.toggleExpandedMode()
+            toggleExpandedPlayer(toggleWindowFullscreen)
             if (UiState.showVideoViewer && (PlayerState.isVideoActive || PlayerState.isVideoAvailable)) {
                 UiState.showVideoFullscreen = PlayerState.isExpanded
             }
@@ -688,24 +725,24 @@ internal fun handleShortcut(
         }
 
         keyCodeMatches(keyCode, Key.L, AwtKeyEvent.VK_L) -> {
-            if (UiState.showVideoFullscreen) {
+            if (UiState.showVideoFullscreen && !UiState.lyricsOnly) {
                 val showLyrics = !UiState.showVideoFullscreenLyrics
                 UiState.showVideoFullscreenLyrics = showLyrics
                 if (showLyrics && LyricsState.currentLyricsEntries.isEmpty()) {
                     PlayerState.currentTrack?.let(LyricsState::fetchLyrics)
                 }
             } else {
-                LyricsState.toggleLyricsDrawer()
+                toggleLyricsPanel(toggleWindowFullscreen)
             }
             true
         }
 
         keyCodeMatches(keyCode, Key.Q, AwtKeyEvent.VK_Q) -> {
-            if (UiState.showVideoFullscreen) {
+            if (UiState.showVideoFullscreen && !UiState.lyricsOnly) {
                 val showQueue = !UiState.showVideoFullscreenQueue
                 UiState.showVideoFullscreenQueue = showQueue
             } else {
-                UiState.togglePersistentPlayerDrawer()
+                toggleQueuePanel(toggleWindowFullscreen)
             }
             true
         }

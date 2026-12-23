@@ -44,7 +44,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
@@ -101,7 +100,7 @@ internal fun Modifier.panePreview(
     if (!dragging) return outlined
     val shape = if (radius > 0.dp) RoundedCornerShape(radius) else RectangleShape
     val frosted = if (OsUtil.isLinux) outlined.clip(shape) else outlined.blur(28.dp, BlurredEdgeTreatment(shape))
-    val tint = if (closing) colors.primary.copy(alpha = 0.28f) else colors.surface.copy(alpha = 0.18f)
+    val tint = if (closing) colors.primary.copy(alpha = 0.46f) else colors.surface.copy(alpha = 0.18f)
     return frosted.drawWithContent {
         drawContent()
         drawRect(tint)
@@ -123,7 +122,7 @@ private fun DrawScope.drawPaneEdge(
     val inset = width / 2
     clipRect(left = if (left) 0f else size.width - extent, right = if (left) extent else size.width) {
         drawRoundRect(
-            color = color.copy(alpha = if (divider.dragging) 0.85f else 0.62f),
+            color = color.copy(alpha = if (divider.dragging) 1f else 0.85f),
             topLeft = Offset(inset, inset),
             size = Size(size.width - width, size.height - width),
             cornerRadius = CornerRadius((corner - inset).coerceAtLeast(0f)),
@@ -137,7 +136,7 @@ internal fun Modifier.paneViewport(
     minimum: Dp,
     overlayWidth: Dp = 0.dp,
 ): Modifier =
-    then(if (overlayWidth > 0.dp) Modifier else Modifier.clipToBounds()).layout { measurable, constraints ->
+    clip(if (overlayWidth > 0.dp) RoundedCornerShape(PaneCornerRadius) else RectangleShape).layout { measurable, constraints ->
         val viewport = constraints.maxWidth
         if (viewport == 0) {
             layout(0, constraints.maxHeight) {}
@@ -242,8 +241,8 @@ internal class PaneResizeState(
         }
 
         val pressure =
-            if (drag != null && minimum > 0.dp && motionEnabled) {
-                (2f * (1f - edge / minimum)).coerceIn(0f, 1f) * pull
+            if (dragging && minimum > 0.dp) {
+                (2f * (1f - edge / minimum)).coerceIn(0f, 1f)
             } else {
                 0f
             }
@@ -251,7 +250,7 @@ internal class PaneResizeState(
         val hovered by interactionSource.collectIsHoveredAsState()
         val pressed by interactionSource.collectIsPressedAsState()
         val visibility by animateFloatAsState(if (dragging || hovered || pressed) 1f else 0f, tween(110))
-        SideEffect { outlineWidth = (if (dragging) (2.25f + pressure).dp else 1.5.dp) * visibility }
+        SideEffect { outlineWidth = (if (dragging) (3.5f + 2.5f * pressure).dp else 2.5.dp) * visibility }
         PaneDivider(
             interactionSource = interactionSource,
             dots = if (dragging) 0f else visibility,
@@ -334,7 +333,7 @@ private fun PaneDivider(
             Icon(
                 MetrolistIcons.Outlined.MoreVert,
                 null,
-                Modifier.requiredSize(20.dp),
+                Modifier.requiredSize(26.dp),
                 tint = MaterialTheme.colorScheme.primary.copy(alpha = dots),
             )
         }

@@ -1,0 +1,174 @@
+name: Personal Windows updates
+
+on:
+  schedule:
+    - cron: '23 1 * * *'
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish a new release after verification
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: personal-windows
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    if: >-
+      github.repository == 'aeribluu/Metrolist' && github.ref == 'refs/heads/personal' &&
+      (github.event_name == 'workflow_dispatch' || vars.PERSONAL_RELEASES == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.stable.outputs.version }}
+      commit: ${{ steps.merge.outputs.commit }}
+    steps:
+      - name: Check for a new official stable release
+        id: stable
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUBLISH: ${{ github.event_name == 'schedule' || inputs.publish }}
+        run: |
+          set -euo pipefail
+          tag=$(gh api repos/MetrolistGroup/Metrolist/releases/latest --jq .tag_name)
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Unexpected stable tag"; exit 1; }
+          version=${tag#v}
+          if [[ "$PUBLISH" == true ]]; then
+            latest=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --paginate \
+              --jq '.[] | select(.draft == false and .prerelease == false) | .tag_name' |
+              sed -nE 's/^([0-9]+\.[0-9]+\.[0-9]+)\+personal$/\1/p' | sort -V | tail -1)
+            if [[ -n "$latest" && $(printf '%s\n' "$version" "$latest" | sort -V | tail -1) == "$latest" ]]; then
+              echo "Already up to date with $tag."
+              exit 0
+            fi
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        if: steps.stable.outputs.version
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Merge the stable tag in a disposable checkout
+        if: steps.stable.outputs.version
+        id: merge
+        env:
+          VERSION: ${{ steps.stable.outputs.version }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags https://github.com/MetrolistGroup/Metrolist.git "refs/tags/v$VERSION"
+          git switch -c candidate
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          if ! git merge-base --is-ancestor FETCH_HEAD HEAD; then
+            git merge --no-ff --no-commit FETCH_HEAD
+            # Release tags keep the fork's workflows. GitHub's job token cannot update workflows.
+            git restore --source=HEAD --staged --worktree -- .github/workflows
+            git commit -m "chore: merge Metrolist v$VERSION for Windows"
+          fi
+          grep -Fx "appVersion=$VERSION" gradle.properties
+          git bundle create "$RUNNER_TEMP/source.bundle" candidate
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: steps.merge.outputs.commit
+        with:
+          name: source
+          path: ${{ runner.temp }}/source.bundle
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+
+  build:
+    needs: prepare
+    if: needs.prepare.outputs.commit
+    runs-on: windows-2025
+    timeout-minutes: 90
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: source
+          path: ${{ runner.temp }}
+      - name: Check out the exact release source
+        shell: bash
+        env:
+          COMMIT: ${{ needs.prepare.outputs.commit }}
+        run: |
+          set -euo pipefail
+          git clone --branch candidate "$RUNNER_TEMP/source.bundle" .
+          test "$(git rev-parse HEAD)" = "$COMMIT"
+          git submodule update --init metroproto
+
+      - uses: ./.github/actions/desktop-ffmpeg
+        with:
+          platform: windows-x86_64
+      - uses: ./.github/actions/prepare-ci-gradle
+        with:
+          cache-scope: personal-windows
+          persist-configuration-cache: 'false'
+      - uses: ./.github/actions/generate-icons
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          global-json-file: metro-wv2-helper/global.json
+      - name: Test and package the Windows login helper
+        working-directory: metro-wv2-helper
+        shell: bash
+        run: |
+          set -euo pipefail
+          dotnet run --project tests/LoginCompletion.Tests.csproj --configuration Release
+          dotnet publish metro-wv2-helper.csproj -c Release -r win-x64 --self-contained true \
+            -o ../desktopApp/src/desktopMain/resources/windows -p:PublishSingleFile=true \
+            -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -p:DebugSymbols=false -p:PublishReadyToRun=true
+
+      - name: Test, package and launch the Windows app
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./gradlew :desktopApp:jvmTest :desktopApp:ktlintCheck --no-configuration-cache --max-workers=2
+          ./gradlew :desktopApp:assembleWindowsRelease -Pmetrolist.debug=false -Pmetrolist.verifyPackaging=true \
+            --no-configuration-cache --max-workers=2
+          python scripts/desktop_smoke.py dist/Metrolist-Desktop-Windows.zip --output "$RUNNER_TEMP/desktop-smoke"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: windows-x64
+          path: dist/Metrolist-Desktop-Windows.zip
+          compression-level: 0
+          retention-days: 3
+          if-no-files-found: error
+
+  publish:
+    needs: [prepare, build]
+    if: github.event_name == 'schedule' || inputs.publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: source
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: windows-x64
+      - name: Tag only the tested commit and publish the ZIP
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          COMMIT: ${{ needs.prepare.outputs.commit }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/personal" --jq .sha)" = "$GITHUB_SHA"
+          git clone --bare --branch candidate source.bundle release.git
+          test "$(git -C release.git rev-parse HEAD)" = "$COMMIT"
+          tag="$VERSION+personal"
+          gh auth setup-git
+          git -C release.git push "https://github.com/$GITHUB_REPOSITORY.git" "$COMMIT:refs/tags/$tag"
+          gh release create "$tag" Metrolist-Desktop-Windows.zip --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "Metrolist $VERSION for Windows x64" \
+            --notes "Personal Windows build with lyrics-only mode and optional screen wake. Includes [Metrolist v$VERSION](https://github.com/MetrolistGroup/Metrolist/releases/tag/v$VERSION). Quit Metrolist, extract the ZIP into a new folder and run Metrolist.exe."

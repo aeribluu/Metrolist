@@ -45,7 +45,7 @@ object DesktopUpdateManager {
     private val apiBase = "https://api.github.com/repos/$releaseRepository"
     private val cacheSource = if (personalUpdates) "desktop-github-releases-personal-v1" else "desktop-github-releases-metrolist-v1"
     internal val releasesUrl = "$apiBase/releases?per_page=50"
-    private const val REGISTRY_PATH = "Software\\Metrolist\\Desktop"
+    private val registryPath = if (personalUpdates) "Software\\Metrolist\\Personal" else "Software\\Metrolist\\Desktop"
     private const val MAX_MANAGER_BYTES = 128L * 1024 * 1024
 
     private val client = sharedOkHttpClient
@@ -251,19 +251,19 @@ object DesktopUpdateManager {
     private fun installationRoot(): DesktopInstallation? =
         runCatching {
             if (!OsUtil.isWindows) return null
-            if (!Advapi32Util.registryKeyExists(WinReg.HKEY_CURRENT_USER, REGISTRY_PATH)) return null
+            if (!Advapi32Util.registryKeyExists(WinReg.HKEY_CURRENT_USER, registryPath)) return null
             val root =
                 Path.of(
                     Advapi32Util.registryGetStringValue(
                         WinReg.HKEY_CURRENT_USER,
-                        REGISTRY_PATH,
+                        registryPath,
                         "InstallLocation",
                     ),
                 )
             val registeredVersion =
                 Advapi32Util.registryGetStringValue(
                     WinReg.HKEY_CURRENT_USER,
-                    REGISTRY_PATH,
+                    registryPath,
                     "Version",
                 )
             val marker = json.decodeFromString<DesktopInstallMarker>(Files.readString(root.resolve("manager/install.json")))
@@ -308,7 +308,7 @@ data class GitHubDesktopRelease(
     val isNightly: Boolean get() = tagName == NIGHTLY_TAG
     internal val isPersonalRelease: Boolean
         get() =
-            !prerelease && tagName.endsWith("+personal") &&
+            !prerelease && tagName.startsWith("v") && tagName.endsWith("+personal") &&
                 assets.any { it.name == "Metrolist-Desktop-Windows.zip" && it.state == "uploaded" && it.size > 0 }
 
     /** Nightlies share one tag, so their package digest tells them apart. */
@@ -330,6 +330,7 @@ data class GitHubDesktopRelease(
             // Nightlies publish only an x64 installer, under a fixed name like their other assets.
             val name =
                 when {
+                    personalUpdates -> windowsInstallerName(version.substringBefore('+'))
                     !isNightly -> windowsInstallerName(version)
                     desktopArchitecture() == "x64" -> NIGHTLY_WINDOWS_INSTALLER
                     else -> return null
@@ -341,12 +342,21 @@ data class GitHubDesktopRelease(
             ?: "https://github.com/$releaseRepository/releases/tag/$tagName"
 
     internal fun canInstall(registeredInstallation: Boolean): Boolean =
-        !personalUpdates && registeredInstallation &&
+        registeredInstallation &&
             !draft &&
-            if (isNightly) {
-                prerelease && installer?.digest != null
-            } else {
-                !prerelease && ReleaseVersion.parse(version)?.prerelease?.isEmpty() == true
+            when {
+                personalUpdates -> {
+                    isPersonalRelease && ReleaseVersion.parse(version)?.prerelease?.isEmpty() == true &&
+                        installer?.let { it.state == "uploaded" && it.digest != null } == true
+                }
+
+                isNightly -> {
+                    prerelease && installer?.digest != null
+                }
+
+                else -> {
+                    !prerelease && ReleaseVersion.parse(version)?.prerelease?.isEmpty() == true
+                }
             }
 }
 

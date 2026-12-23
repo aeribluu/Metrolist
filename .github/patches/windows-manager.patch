@@ -1,0 +1,139 @@
+diff --git a/src/MetrolistManager.Core/ManagerOptions.cs b/src/MetrolistManager.Core/ManagerOptions.cs
+index 8674edf..f2271c2 100644
+--- a/src/MetrolistManager.Core/ManagerOptions.cs
++++ b/src/MetrolistManager.Core/ManagerOptions.cs
+@@ -55,3 +55,3 @@ public sealed record ManagerOptions
+         [ManagerCommand.Repair] = ["silent", "desktop-shortcut", "launch", "force", "allow-downgrade"],
+-        [ManagerCommand.Uninstall] = ["silent", "purge-data", "force"],
++        [ManagerCommand.Uninstall] = ["silent", "force"],
+         [ManagerCommand.UninstallWorker] = ["silent", "install-dir", "parent-pid", "installation-id"],
+diff --git a/src/MetrolistManager.Core/ReleaseTarget.cs b/src/MetrolistManager.Core/ReleaseTarget.cs
+index ae25350..67dc89a 100644
+--- a/src/MetrolistManager.Core/ReleaseTarget.cs
++++ b/src/MetrolistManager.Core/ReleaseTarget.cs
+@@ -43,3 +43,3 @@ public sealed record ReleaseTarget(string Version, TargetArchitecture Architectu
+     public const string DevelopmentVersion = "0.0.0-dev";
+-    public const string RepositoryOwner = "MetrolistGroup";
++    public const string RepositoryOwner = "aeribluu";
+     public const string RepositoryName = "Metrolist";
+@@ -49,3 +49,3 @@ public sealed record ReleaseTarget(string Version, TargetArchitecture Architectu
+
+-    public string ReleaseTag => IsNightly ? NightlyTag : "v" + Version;
++    public string ReleaseTag => IsNightly ? NightlyTag : "v" + Version + (Architecture == TargetArchitecture.X64 ? "+personal" : "");
+
+@@ -54,3 +54,3 @@ public sealed record ReleaseTarget(string Version, TargetArchitecture Architectu
+     {
+-        TargetArchitecture.X64 => "Metrolist-Desktop-windows.zip",
++        TargetArchitecture.X64 => "Metrolist-Desktop-Windows.zip",
+         TargetArchitecture.Arm64 => $"metrolist-desktop-windows-arm64-{Version}.zip",
+diff --git a/src/MetrolistManager.Core/Windows/InstallationRegistry.cs b/src/MetrolistManager.Core/Windows/InstallationRegistry.cs
+index 2e6e5bf..cd006c5 100644
+--- a/src/MetrolistManager.Core/Windows/InstallationRegistry.cs
++++ b/src/MetrolistManager.Core/Windows/InstallationRegistry.cs
+@@ -15,5 +15,5 @@ public sealed class InstallationRegistry : IInstallationRegistrar
+ {
+-    public const string AppRegistryPath = @"Software\Metrolist\Desktop";
+-    public const string UninstallRegistryPath = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\Metrolist";
+-    private const string ShortcutName = "Metrolist.lnk";
++    public const string AppRegistryPath = @"Software\Metrolist\Personal";
++    public const string UninstallRegistryPath = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\MetrolistPersonal";
++    private const string ShortcutName = "Metrolist Personal.lnk";
+
+@@ -21,3 +21,3 @@ public sealed class InstallationRegistry : IInstallationRegistrar
+         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify),
+-            "Programs", "Metrolist");
++            "Programs", "Metrolist Personal");
+
+@@ -125,3 +125,3 @@ public sealed class InstallationRegistry : IInstallationRegistrar
+         using var uninstallKey = Registry.CurrentUser.CreateSubKey(UninstallRegistryPath, writable: true);
+-        uninstallKey.SetValue("DisplayName", "Metrolist Desktop", RegistryValueKind.String);
++        uninstallKey.SetValue("DisplayName", "Metrolist Personal", RegistryValueKind.String);
+         uninstallKey.SetValue("DisplayVersion", version, RegistryValueKind.String);
+diff --git a/src/MetrolistManager.Core/Windows/ManagerSession.cs b/src/MetrolistManager.Core/Windows/ManagerSession.cs
+index 6903cf3..20a1d4c 100644
+--- a/src/MetrolistManager.Core/Windows/ManagerSession.cs
++++ b/src/MetrolistManager.Core/Windows/ManagerSession.cs
+@@ -97,2 +97,6 @@ public sealed class ManagerSession
+         var installRoot = Path.GetFullPath(options.InstallRoot.Trim());
++        if (!options.Installed && Directory.Exists(Path.Combine(installRoot, Installer.ManagerDirectoryName)))
++        {
++            throw new ManagerException("Choose a separate folder for Metrolist Personal.");
++        }
+         var managerSource = Environment.ProcessPath ?? throw new ManagerException("Locate the manager executable");
+diff --git a/src/MetrolistManager/InstallWindow.xaml.cs b/src/MetrolistManager/InstallWindow.xaml.cs
+index a61163f..634385b 100644
+--- a/src/MetrolistManager/InstallWindow.xaml.cs
++++ b/src/MetrolistManager/InstallWindow.xaml.cs
+@@ -38,3 +38,3 @@ public sealed partial class InstallWindow : Window
+         WindowChrome.Apply(this, WindowTitleBar, "Metrolist Desktop " + actionText, 600, 360);
+-        Heading.Text = "Metrolist Desktop " + session.Target.Version;
++        Heading.Text = "Metrolist Personal " + session.Target.Version;
+         Description.Text = description;
+diff --git a/src/MetrolistManager/UninstallWindow.xaml b/src/MetrolistManager/UninstallWindow.xaml
+index 58a47fd..28856d3 100644
+--- a/src/MetrolistManager/UninstallWindow.xaml
++++ b/src/MetrolistManager/UninstallWindow.xaml
+@@ -9,6 +9,6 @@
+                 <StackPanel Spacing="4">
+-                    <TextBlock Style="{StaticResource SubtitleTextBlockStyle}" Text="Remove Metrolist Desktop" />
++                    <TextBlock Style="{StaticResource SubtitleTextBlockStyle}" Text="Remove Metrolist Personal" />
+                     <TextBlock x:Name="InstallRoot" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                 </StackPanel>
+-                <CheckBox x:Name="PurgeData" Content="Also remove settings, downloads, and cached data" />
++                <TextBlock Text="Your shared settings, downloads and library will be kept." TextWrapping="Wrap" />
+             </StackPanel>
+diff --git a/src/MetrolistManager/UninstallWindow.xaml.cs b/src/MetrolistManager/UninstallWindow.xaml.cs
+index ace1fb7..81de906 100644
+--- a/src/MetrolistManager/UninstallWindow.xaml.cs
++++ b/src/MetrolistManager/UninstallWindow.xaml.cs
+@@ -16,6 +16,5 @@ public sealed partial class UninstallWindow : Window
+         InitializeComponent();
+-        WindowChrome.Apply(this, WindowTitleBar, "Uninstall Metrolist Desktop", 540, 250);
++        WindowChrome.Apply(this, WindowTitleBar, "Uninstall Metrolist Personal", 540, 250);
+         InstallRoot.Text = installRoot;
+         ToolTipService.SetToolTip(InstallRoot, installRoot);
+-        PurgeData.IsChecked = options.PurgeData;
+         AppWindow.Closing += (_, args) => args.Cancel = running;
+@@ -28,3 +27,3 @@ public sealed partial class UninstallWindow : Window
+         var xamlRoot = Content.XamlRoot;
+-        if (!await Dialogs.ConfirmAsync(xamlRoot, "Uninstall Metrolist Desktop", "Remove Metrolist Desktop from this computer?", "Uninstall"))
++        if (!await Dialogs.ConfirmAsync(xamlRoot, "Uninstall Metrolist Personal", "Remove Metrolist Personal from this computer?", "Uninstall"))
+         {
+@@ -34,4 +33,3 @@ public sealed partial class UninstallWindow : Window
+         SetButtonsEnabled(false);
+-        Status.Text = "Removing Metrolist Desktop";
+-        var purge = PurgeData.IsChecked == true;
++        Status.Text = "Removing Metrolist Personal";
+         var queue = DispatcherQueue;
+@@ -39,3 +37,3 @@ public sealed partial class UninstallWindow : Window
+         {
+-            await Task.Run(() => Uninstaller.StartAsync(purge, options.Force, silent: false, token =>
++            await Task.Run(() => Uninstaller.StartAsync(purge: false, options.Force, silent: false, token =>
+                 Dialogs.OnUiThread(queue, () => Dialogs.ConfirmAsync(xamlRoot, "Metrolist is running",
+@@ -61,3 +59,2 @@ public sealed partial class UninstallWindow : Window
+         UninstallButton.IsEnabled = enabled;
+-        PurgeData.IsEnabled = enabled;
+     }
+diff --git a/tests/MetrolistManager.Tests/AppVersionTests.cs b/tests/MetrolistManager.Tests/AppVersionTests.cs
+index 9fc8e37..af78f6a 100644
+--- a/tests/MetrolistManager.Tests/AppVersionTests.cs
++++ b/tests/MetrolistManager.Tests/AppVersionTests.cs
+@@ -49,3 +49,4 @@ public sealed class AppVersionTests
+     {
+-        Assert.Equal("Metrolist-Desktop-windows.zip", new ReleaseTarget("14.1.0", TargetArchitecture.X64).DesktopAssetName);
++        Assert.Equal("Metrolist-Desktop-Windows.zip", new ReleaseTarget("14.1.0", TargetArchitecture.X64).DesktopAssetName);
++        Assert.Equal("v14.1.0+personal", new ReleaseTarget("14.1.0", TargetArchitecture.X64).ReleaseTag);
+         Assert.Equal("metrolist-desktop-windows-arm64-14.1.0.zip", new ReleaseTarget("14.1.0", TargetArchitecture.Arm64).DesktopAssetName);
+diff --git a/tests/MetrolistManager.Tests/EndToEndTests.cs b/tests/MetrolistManager.Tests/EndToEndTests.cs
+index 53fdc9d..41f6453 100644
+--- a/tests/MetrolistManager.Tests/EndToEndTests.cs
++++ b/tests/MetrolistManager.Tests/EndToEndTests.cs
+@@ -76,3 +76,3 @@ public sealed class EndToEndTests
+             var programs = Environment.GetFolderPath(Environment.SpecialFolder.Programs);
+-            Assert.False(File.Exists(Path.Combine(programs, "Metrolist.lnk")), "the Start Menu shortcut remains after uninstall");
++            Assert.False(File.Exists(Path.Combine(programs, "Metrolist Personal.lnk")), "the Start Menu shortcut remains after uninstall");
+         }
+@@ -114,2 +114,3 @@ public sealed class EndToEndTests
+     {
++        Assert.True(File.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Metrolist Personal.lnk")));
+         using (var key = Registry.CurrentUser.OpenSubKey(InstallationRegistry.AppRegistryPath))

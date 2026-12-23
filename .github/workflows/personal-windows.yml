@@ -41,7 +41,7 @@ jobs:
           if [[ "$PUBLISH" == true ]]; then
             latest=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --paginate \
               --jq '.[] | select(.draft == false and .prerelease == false) | .tag_name' |
-              sed -nE 's/^([0-9]+\.[0-9]+\.[0-9]+)\+personal$/\1/p' | sort -V | tail -1)
+              sed -nE 's/^v([0-9]+\.[0-9]+\.[0-9]+)\+personal$/\1/p' | sort -V | tail -1)
             if [[ -n "$latest" && $(printf '%s\n' "$version" "$latest" | sort -V | tail -1) == "$latest" ]]; then
               echo "Already up to date with $tag."
               exit 0
@@ -90,6 +90,9 @@ jobs:
     if: needs.prepare.outputs.commit
     runs-on: windows-2025
     timeout-minutes: 90
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+      INSTALLER: metrolist-installer-windows-x64-${{ needs.prepare.outputs.version }}.exe
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
@@ -126,18 +129,58 @@ jobs:
             -o ../desktopApp/src/desktopMain/resources/windows -p:PublishSingleFile=true \
             -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -p:DebugSymbols=false -p:PublishReadyToRun=true
 
-      - name: Test, package and launch the Windows app
+      - name: Test the desktop app
+        shell: bash
+        run: ./gradlew :desktopApp:jvmTest :desktopApp:ktlintCheck --no-configuration-cache --max-workers=2
+      - name: Package the Windows app
+        shell: bash
+        run: ./gradlew :desktopApp:assembleWindowsRelease -Pmetrolist.debug=false -Pmetrolist.verifyPackaging=true --no-configuration-cache --max-workers=2
+      - name: Launch the packaged app
+        timeout-minutes: 3
+        run: python scripts/desktop_smoke.py dist/Metrolist-Desktop-Windows.zip --output "$env:RUNNER_TEMP/desktop-smoke"
+
+      - name: Check out the pinned Windows manager
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: MetrolistGroup/MetrolistManager
+          ref: aa7e43b2123dc151ce1f5b17fd2f162c4c6f0cca
+          path: manager-source
+          persist-credentials: false
+      - name: Prepare the installer and its corresponding source
         shell: bash
         run: |
           set -euo pipefail
-          ./gradlew :desktopApp:jvmTest :desktopApp:ktlintCheck --no-configuration-cache --max-workers=2
-          ./gradlew :desktopApp:assembleWindowsRelease -Pmetrolist.debug=false -Pmetrolist.verifyPackaging=true \
-            --no-configuration-cache --max-workers=2
-          python scripts/desktop_smoke.py dist/Metrolist-Desktop-Windows.zip --output "$RUNNER_TEMP/desktop-smoke"
+          git show HEAD:.github/patches/windows-manager.patch | git -C manager-source apply --index -
+          git -C manager-source archive -o ../dist/MetrolistManager-source.zip "$(git -C manager-source write-tree)"
+      - name: Validate the ZIP and build the installer
+        working-directory: manager-source
+        shell: pwsh
+        run: |
+          $icon = (Resolve-Path ../desktopApp/src/desktopMain/resources/logo.ico).Path
+          dotnet run --project tools/ValidatePayload -- ../dist/Metrolist-Desktop-Windows.zip $env:VERSION x64
+          if ($LASTEXITCODE) { throw 'Invalid Windows package' }
+          dotnet publish src/MetrolistManager -c Release -r win-x64 -o publish "-p:MetrolistVersion=$env:VERSION" "-p:MetrolistIcon=$icon"
+          if ($LASTEXITCODE) { throw 'Installer build failed' }
+          $manager = Get-Item publish/MetrolistManager.exe
+          if ($manager.VersionInfo.ProductVersion -cne $env:VERSION -or $manager.Length -gt 128MB) {
+            throw 'Installer version or size is incompatible with the updater'
+          }
+          Move-Item -LiteralPath $manager.FullName -Destination "../dist/$env:INSTALLER"
+      - name: Test installation, repair and removal on the Windows runner
+        working-directory: manager-source
+        shell: pwsh
+        run: |
+          $env:METROLIST_MANAGER_E2E_BINARY = (Resolve-Path "../dist/$env:INSTALLER").Path
+          $env:METROLIST_MANAGER_E2E_PAYLOAD = (Resolve-Path ../dist/Metrolist-Desktop-Windows.zip).Path
+          $env:METROLIST_MANAGER_E2E_VERSION = $env:VERSION
+          dotnet test --project tests/MetrolistManager.Tests
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: windows-x64
-          path: dist/Metrolist-Desktop-Windows.zip
+          path: |
+            dist/Metrolist-Desktop-Windows.zip
+            dist/${{ env.INSTALLER }}
+            dist/MetrolistManager-source.zip
           compression-level: 0
           retention-days: 3
           if-no-files-found: error
@@ -166,9 +209,11 @@ jobs:
           test "$(gh api "repos/$GITHUB_REPOSITORY/commits/personal" --jq .sha)" = "$GITHUB_SHA"
           git clone --bare --branch candidate source.bundle release.git
           test "$(git -C release.git rev-parse HEAD)" = "$COMMIT"
-          tag="$VERSION+personal"
+          tag="v$VERSION+personal"
+          installer="metrolist-installer-windows-x64-$VERSION.exe"
+          for file in "$installer" Metrolist-Desktop-Windows.zip MetrolistManager-source.zip; do test -s "$file"; done
           gh auth setup-git
           git -C release.git push "https://github.com/$GITHUB_REPOSITORY.git" "$COMMIT:refs/tags/$tag"
-          gh release create "$tag" Metrolist-Desktop-Windows.zip --repo "$GITHUB_REPOSITORY" --verify-tag \
+          gh release create "$tag" "$installer" Metrolist-Desktop-Windows.zip MetrolistManager-source.zip --repo "$GITHUB_REPOSITORY" --verify-tag \
             --title "Metrolist $VERSION for Windows x64" \
-            --notes "Personal Windows build with lyrics-only mode and optional screen wake. Includes [Metrolist v$VERSION](https://github.com/MetrolistGroup/Metrolist/releases/tag/v$VERSION). Quit Metrolist, extract the ZIP into a new folder and run Metrolist.exe."
+            --notes "Personal Windows build with lyrics-only mode and optional screen wake. Includes [Metrolist v$VERSION](https://github.com/MetrolistGroup/Metrolist/releases/tag/v$VERSION). Quit Metrolist and run **$installer** for Start menu access and in-app updates. The ZIP is a portable alternative. The installer is unsigned."

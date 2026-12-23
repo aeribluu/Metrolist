@@ -1,5 +1,13 @@
 # Install on Windows
 
+## Personal Windows build
+
+For this x64 fork, quit Metrolist including the tray icon, then run the unsigned `metrolist-installer-windows-x64-*.exe` from [aeribluu's releases](https://github.com/aeribluu/Metrolist/releases). It downloads the matching ZIP and verifies it. Leave the default installation folder selected and open **Metrolist Personal** from Start. The ZIP includes Java and can also be extracted separately.
+
+Use **Settings → Updates** in the installed personal copy for stable updates from the fork. The official app and personal build have separate Windows registrations and share a profile. Run one at a time. Back up your library before switching versions and keep the profile if uninstalling the official app. Removing Metrolist Personal keeps that data.
+
+The instructions below cover official builds.
+
 ## Requirements and download
 
 Use Windows 10 or later on x64 or ARM64. Choose the stable installer for your architecture when available, or the portable ZIP, through [the download channels](README.md#get-the-package). The x64 package is a native executable that needs no Java; the ARM64 package includes Java. Login requires Microsoft Edge WebView2 Runtime.

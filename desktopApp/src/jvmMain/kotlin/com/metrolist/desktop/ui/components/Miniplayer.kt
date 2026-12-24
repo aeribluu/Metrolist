@@ -915,7 +915,7 @@ private fun FocusModeMiniplayer(
 }
 
 @Composable
-private fun PlaybackControls(colorScheme: ColorScheme) {
+internal fun PlaybackControls(colorScheme: ColorScheme) {
     val backInteractionSource = remember { MutableInteractionSource() }
     val nextInteractionSource = remember { MutableInteractionSource() }
     val playPauseInteractionSource = remember { MutableInteractionSource() }
@@ -1027,7 +1027,7 @@ private fun PlaybackControls(colorScheme: ColorScheme) {
 }
 
 @Composable
-private fun MiniplayerVolume(
+internal fun MiniplayerVolume(
     iconTint: Color,
     sliderColors: SliderColors,
     modifier: Modifier = Modifier,

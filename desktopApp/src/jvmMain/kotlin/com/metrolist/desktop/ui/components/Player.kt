@@ -408,7 +408,7 @@ fun LiveProgressBar(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun StandardPlayerProgress(colorScheme: ColorScheme) {
+internal fun StandardPlayerProgress(colorScheme: ColorScheme) {
     if (UiState.videoFullscreenObscuresPlayer) return
     val playerBufferedPosition = PlayerState.playbackBufferedPosition.collectAsSecondsState()
     val playerDuration by PlayerState.playbackDuration.collectAsState()

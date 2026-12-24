@@ -39,6 +39,7 @@ import kotlin.time.TimeSource
 fun LyricsOnlyLayout(
     insets: WindowInsets,
     onClose: () -> Unit,
+    closeButtonModifier: Modifier = Modifier,
     closeIcon: @Composable () -> Unit = { Icon(MetrolistIcons.Outlined.FullscreenExit, stringResource(Res.string.exit_lyrics_only)) },
     content: @Composable (Color, Float) -> Unit,
 ) {
@@ -86,7 +87,11 @@ fun LyricsOnlyLayout(
                 content(MaterialTheme.colorScheme.onSurface, scale)
             }
             AnimatedVisibility(visible = controlsVisible, modifier = Modifier.align(Alignment.TopEnd)) {
-                Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                Surface(
+                    modifier = closeButtonModifier,
+                    shape = MaterialTheme.shapes.extraLarge,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                ) {
                     IconButton(onClick = onClose) { closeIcon() }
                 }
             }
